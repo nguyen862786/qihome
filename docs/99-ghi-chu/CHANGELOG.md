@@ -2,6 +2,11 @@
 
 > Mỗi thay đổi đáng kể ghi theo ngày — mô tả ngắn — liên kết file/migration liên quan (theo `.claude/rules/docs/roadmap-sync.md`).
 
+## 2026-12-26 — Chuẩn hóa Ngôn ngữ B2B/B2C, Hình ảnh Showroom Thực tế OPPEIN & 3 Trụ cột Dịch vụ
+
+- **Tone & Voice:** Chuẩn hóa ngôn ngữ điềm đạm, khách quan trên toàn trang chủ, trang con và `CLAUDE.md`, `Context.md`; cập nhật Hero Section theo thông điệp mới và thu gọn gói ưu đãi cư dân Vinhomes 6% thành tùy chọn động trong Giỏ hàng BOQ & AI Studio.
+- **Đối tác OPPEIN & Hình ảnh thực tế:** Tạo component `src/components/home/OppeinStrategicSection.js` hiển thị rõ 3 trụ cột dịch vụ (Bán lẻ B2C · Cổng KTS · Cổng Showroom Tỉnh) và 4 chỉ số chiến lược OPPEIN; tải bộ ảnh showroom & nhà máy thực tế từ `oppeinhome.com` về `/public/images/oppein/` và cấu hình `images.remotePatterns` trong `next.config.mjs`.
+
 ## 2026-12-26 — Tối ưu Typography Tiếng Việt với `Be Vietnam Pro`
 
 - Chuyển toàn bộ bộ font giao diện & tiêu đề từ `Outfit`/`Plus Jakarta Sans` (bị lỗi biến vòng lặp `--font-sans` và lệch dấu thanh) sang **`Be Vietnam Pro`** kết hợp **`JetBrains Mono`** (`src/app/layout.js`, `src/app/globals.css`), tăng `line-height` và cỡ chữ giúp hiển thị dấu Tiếng Việt sắc nét, thoáng mắt.

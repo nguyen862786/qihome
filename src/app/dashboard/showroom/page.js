@@ -215,11 +215,11 @@ export default function ShowroomPartnerPortal() {
             </div>
             <div className="bg-white border border-[#ebdcb9] rounded-2xl p-4">
               <span className="text-[10px] uppercase font-bold text-slate-400">Chuyến Container về tỉnh</span>
-              <div className="text-base font-black text-[#c49a62] mt-1">{containers.length} Container актив</div>
+              <div className="text-base font-bold text-[#c49a62] mt-1">{containers.length} Container đang vận chuyển</div>
             </div>
             <div className="bg-white border border-[#ebdcb9] rounded-2xl p-4">
-              <span className="text-[10px] uppercase font-bold text-slate-400">Cụm nhà máy kết nối</span>
-              <div className="text-base font-black text-slate-900 mt-1">{OPPEIN_FACTORY_HUBS.length} Siêu nhà máy</div>
+              <span className="text-[10px] uppercase font-bold text-slate-400">Tổ hợp sản xuất kết nối</span>
+              <div className="text-base font-bold text-slate-900 mt-1">5+ Tổ hợp OPPEIN (&gt;3.000.000 m²)</div>
             </div>
           </div>
 

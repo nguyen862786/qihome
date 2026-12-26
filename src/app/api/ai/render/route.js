@@ -3,10 +3,10 @@ import { OPPEIN_CATALOG_ITEMS } from '@/data/oppeinCatalog';
 import { buildFactoryBomCadPayload } from '@/lib/exportSpecs';
 
 const STYLE_IMAGES = {
-  indochine: '/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg',
-  modern: '/images/cb17520f98fa50444b4d580964fc69e7.jpg',
-  minimalist: '/images/306d8ed842d197c34447a81976615549.jpg',
-  neoclassical: '/images/1626aee735a6d69aa16af41338600615.jpg',
+  modern: '/images/oppein/hero-kitchens.webp',
+  minimalist: '/images/oppein/cat-wardrobe-1.webp',
+  indochine: '/images/oppein/cat-kitchen-1.webp',
+  neoclassical: '/images/oppein/cat-door-1.webp',
 };
 
 const REPLICATE_MODEL_VERSION = 'da77bc59ef60420d73086cf4a5d40d5072c0f787b22f4d6a9a54558e836224ec';
@@ -15,11 +15,12 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const {
-      block = 'Vinhomes Flagship',
-      floorApartment = 'Căn 1205',
+      block = 'Công trình nhà ở tiêu chuẩn',
+      floorApartment = 'Mặt bằng thiết kế',
       style = 'modern',
       budget = 'premium',
       factoryLocation = 'Quảng Châu',
+      applyVinhomesProgram = false,
       selectedItems = [],
       customPrompt = '',
     } = body;
@@ -29,7 +30,7 @@ export async function POST(request) {
     let imageUrl = STYLE_IMAGES[style.toLowerCase()] || STYLE_IMAGES.modern;
 
     if (isLiveAI) {
-      const prompt = `Photorealistic 4k interior architecture render, OPPEIN luxury customized cabinetry, ${style} style, ${budget} finish, German HOMAG precision joinery, ${customPrompt}`;
+      const prompt = `Photorealistic architectural interior render, OPPEIN customized cabinetry, ${style} style, ${budget} finish, clean natural lighting, ${customPrompt}`;
       try {
         const startResponse = await fetch('https://api.replicate.com/v1/predictions', {
           method: 'POST',
@@ -70,7 +71,6 @@ export async function POST(request) {
       }
     }
 
-    // Kết nối 100% mã SKU thật từ oppein_catalog do người dùng/KTS chọn
     const activeCatalogItems =
       Array.isArray(selectedItems) && selectedItems.length > 0
         ? selectedItems
@@ -101,6 +101,8 @@ export async function POST(request) {
     });
 
     const totalAmount = adjustedBoq.reduce((sum, item) => sum + item.total, 0);
+    const isVin = Boolean(applyVinhomesProgram) || String(block).toLowerCase().includes('vinhomes');
+    const vinSubsidy = isVin ? Math.round(totalAmount * 0.06) : 0;
     const projectCode = `HĐ-OPP-${Date.now().toString().slice(-6)}`;
 
     const bomCadSpec = buildFactoryBomCadPayload({
@@ -117,7 +119,7 @@ export async function POST(request) {
       boq: adjustedBoq,
       bomCadSpec,
       totalAmount,
-      vinSubsidy: Math.round(totalAmount * 0.06),
+      vinSubsidy,
     });
   } catch (error) {
     return NextResponse.json(

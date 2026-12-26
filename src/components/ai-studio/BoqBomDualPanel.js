@@ -154,13 +154,19 @@ export default function BoqBomDualPanel({
           <div className="bg-[#faf8f5] border border-[#ebdcb9] rounded-2xl p-4 flex flex-col sm:flex-row justify-between sm:items-center gap-3 text-xs">
             <div>
               <div className="font-bold text-slate-700">Tổng dự toán niêm yết OPPEIN: {renderResult.totalAmount.toLocaleString('vi-VN')}đ</div>
-              <div className="text-[10px] text-emerald-700 font-bold mt-0.5">
-                Trợ giá đặc quyền cư dân Vinhomes (6%): -{renderResult.vinSubsidy.toLocaleString('vi-VN')}đ
-              </div>
+              {renderResult.vinSubsidy > 0 ? (
+                <div className="text-xs text-emerald-700 font-semibold mt-0.5">
+                  Hỗ trợ gói cư dân khu đô thị (6%): -{renderResult.vinSubsidy.toLocaleString('vi-VN')}đ
+                </div>
+              ) : (
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Báo giá tiêu chuẩn bao gồm đóng kiện Flat-pack QR &amp; bảo hành 5 năm
+                </div>
+              )}
             </div>
             <div className="text-right">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Thực chi trọn gói</span>
-              <strong className="text-base font-black text-[#c49a62]">
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">Chi phí dự kiến</span>
+              <strong className="text-base font-bold text-[#c49a62]">
                 {(renderResult.totalAmount - renderResult.vinSubsidy).toLocaleString('vi-VN')}đ
               </strong>
             </div>

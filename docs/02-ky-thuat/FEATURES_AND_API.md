@@ -11,9 +11,9 @@
 | Mục | Chi tiết |
 |---|---|
 | **Route** | `/` |
-| **File Frontend** | `src/app/page.js` → `src/components/home/HeroSection.js` |
+| **File Frontend** | `src/app/page.js` → `src/components/home/HeroSection.js`, `src/components/home/OppeinStrategicSection.js` |
 | **Logic / Data** | `src/lib/dbService.js` (`dbFetchOppeinCatalog`), `src/data/oppeinCatalog.js` |
-| **Tính năng chính** | Hero V2.0 (AI QiHome + OPPEIN >3.000.000m² + Đặc quyền cư dân Vinhomes 6% & Hệ thống Đại lý/KTS toàn quốc), bộ lọc 5 hệ sản phẩm OPPEIN (`oppein_system`), huy hiệu chuẩn `Formaldehyde ≤ 9mg/100g` & `Bảo hành 5 năm`, Giỏ hàng BOQ tự trừ 6% Vin & kết nối vay Techcombank |
+| **Tính năng chính** | Hero chuẩn hóa giọng văn B2B/B2C quốc tế, 3 Trụ cột Dịch vụ (Bán lẻ B2C · Cổng KTS · Cổng Showroom Tỉnh), khối **Đối tác Sản xuất Chiến lược: OPPEIN** (4 chỉ số & gallery showroom thực tế tại `/public/images/oppein/`), bộ lọc 5 hệ sản phẩm `oppein_catalog` và Giỏ hàng BOQ (tùy chọn động gói cư dân khu đô thị 6%) |
 | **Database** | **R:** `oppein_catalog` (fallback `materials_catalog` / Sandbox) · **C:** `projects`, `bom_materials`, `logistics_tracking`, `commissions` |
 
 ### A2. AI Interior Studio Workspace (OPPEIN 3D SKU & Xuất kép BOQ + BOM/CAD)

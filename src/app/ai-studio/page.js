@@ -16,11 +16,12 @@ import {
 } from '@/data/oppeinCatalog';
 import BoqBomDualPanel from '@/components/ai-studio/BoqBomDualPanel';
 
-const VIN_BLOCKS = [
-  { id: 'block-1', name: 'Vinhomes Hậu Nghĩa — Tòa Golden Silk' },
-  { id: 'block-2', name: 'Vinhomes Hóc Môn — Tòa Ruby Plaza' },
-  { id: 'block-3', name: 'Vinhomes Cần Giờ — Tòa Ocean Pearl' },
-  { id: 'block-4', name: 'Vinhomes Grand Park — Phân khu Beverly' },
+const PROJECT_SCOPES = [
+  { id: 'standard-home', name: 'Nhà phố / Căn hộ tiêu chuẩn (Khách hàng cá nhân)' },
+  { id: 'b2b-studio', name: 'Dự án Thiết kế B2B (Kiến trúc sư / Showroom)' },
+  { id: 'vin-haunghia', name: 'Gói Cư dân — Vinhomes Hậu Nghĩa (Tùy chọn ưu đãi 6%)' },
+  { id: 'vin-hocmon', name: 'Gói Cư dân — Vinhomes Hóc Môn (Tùy chọn ưu đãi 6%)' },
+  { id: 'vin-cangio', name: 'Gói Cư dân — Vinhomes Cần Giờ (Tùy chọn ưu đãi 6%)' },
 ];
 
 const APARTMENT_TYPES = [
@@ -34,7 +35,7 @@ const APARTMENT_TYPES = [
 export default function AIStudio() {
   const router = useRouter();
 
-  const [selectedBlock, setSelectedBlock] = useState(VIN_BLOCKS[0].name);
+  const [selectedBlock, setSelectedBlock] = useState(PROJECT_SCOPES[0].name);
   const [apartmentNumber, setApartmentNumber] = useState('1205');
   const [selectedType, setSelectedType] = useState(APARTMENT_TYPES[2]);
   const [selectedStyle, setSelectedStyle] = useState('modern');
@@ -296,19 +297,19 @@ export default function AIStudio() {
         {/* Left Control Column */}
         <div className="lg:col-span-5 space-y-5">
           <div className="bg-white border border-[#ebdcb9] rounded-3xl p-6 shadow-sm space-y-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 border-b border-slate-100 pb-3">
-              1. Mặt Bằng Căn Hộ & Cụm Nhà Máy AI OPPEIN
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-100 pb-3">
+              1. Cấu Hình Công Trình &amp; Tổ Hợp Sản Xuất OPPEIN
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">
-                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Dự án / Phân khu</label>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Nhóm công trình / Gói áp dụng</label>
                 <select
                   value={selectedBlock}
                   onChange={(e) => setSelectedBlock(e.target.value)}
                   className="w-full bg-[#faf8f5] border border-[#ebdcb9] rounded-xl px-3 py-2 text-xs"
                 >
-                  {VIN_BLOCKS.map((b) => (
+                  {PROJECT_SCOPES.map((b) => (
                     <option key={b.id} value={b.name}>{b.name}</option>
                   ))}
                 </select>

@@ -27,27 +27,27 @@ const MOCK_PROJECT = {
 const MOCK_REPORTS = [
   {
     id: 'rep-1',
-    title: 'Quét QR mở 14/38 kiện Flat-pack hệ tủ bếp OPPEIN Starmoon (5 hệ thống)',
+    title: 'Quét QR kiểm đếm 14/38 kiện Flat-pack hệ tủ bếp OPPEIN Starmoon',
     date: '26/12/2026',
-    image: '/images/cb17520f98fa50444b4d580964fc69e7.jpg',
+    image: '/images/oppein/hero-kitchens.webp',
     status: 'QC_PASSED',
-    details: 'Kiện hàng khung gỗ từ nhà máy OPPEIN Quảng Châu nguyên đai, cốt ván đạt chuẩn Formaldehyde ≤ 9mg/100g, khe cánh CNC chuẩn < 1.2mm.'
+    details: 'Kiện hàng từ tổ hợp OPPEIN Quảng Châu nguyên đai bảo vệ, cốt ván đạt chuẩn Formaldehyde ≤ 9mg/100g, độ khít cánh đạt tiêu chuẩn kỹ thuật.'
   },
   {
     id: 'rep-2',
-    title: 'Lắp đặt khung cửa gỗ giấu khuôn cách âm OPPEIN SilentCore 45dB',
+    title: 'Lắp đặt hệ cửa gỗ nội thất phẳng & vách ốp OPPEIN SilentCore',
     date: '24/12/2026',
-    image: '/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg',
+    image: '/images/oppein/cat-door-1.webp',
     status: 'QC_PASSED',
-    details: 'Cân laser cao độ kịch trần 2m40, bản lề âm 3D vận hành êm tuyệt đối, không phát sinh bụi cưa tại căn hộ.'
+    details: 'Cân chỉnh laser cao độ 2m40, bản lề âm 3D vận hành êm, lắp đặt sạch gọn không phát sinh bụi mộc tại công trình.'
   },
   {
     id: 'rep-3',
-    title: 'Nghiệm thu mặt bằng chờ MEP khớp bản vẽ CAD nhà máy OPPEIN',
+    title: 'Nghiệm thu hệ tủ áo cánh kính & đèn LED cảm biến OPPEIN Milano',
     date: '20/12/2026',
-    image: '/images/6080384cd8220dbc4c266ca5fd07b534.jpg',
+    image: '/images/oppein/cat-wardrobe-1.webp',
     status: 'QC_PASSED',
-    details: 'Định vị tim cấp thoát nước và ổ cắm thiết bị bếp khớp 100% thông số BOM/CAD trước khi Container cập cảng.'
+    details: 'Đối chiếu khớp bản vẽ BOM/CAD nhà máy, hoàn tất đấu nối nguồn LED cảm biến an toàn trong khoang tủ.'
   }
 ];
 

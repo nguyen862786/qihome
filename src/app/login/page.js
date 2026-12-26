@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 
 // Mock profiles from seed.sql for sandbox login
 const SANDBOX_PROFILES = [
-  { id: 'a0000000-0000-0000-0000-000000000001', phone: '0900000001', name: 'Nguyễn Duy Quang', role: 'admin', desc: 'Chủ tịch / Ban điều hành tối cao' },
+  { id: 'a0000000-0000-0000-0000-000000000001', phone: '0900000001', name: 'Nguyễn Duy Quang', role: 'admin', desc: 'Chủ tịch / Ban Điều hành' },
   { id: 'a0000000-0000-0000-0000-000000000006', phone: '0900000006', name: 'Showroom OPPEIN Long An', role: 'showroom_partner', partner_region: 'Long An & Bình Dương', desc: 'Đại lý / Showroom nhượng quyền tỉnh' },
   { id: 'a0000000-0000-0000-0000-000000000007', phone: '0900000007', name: 'KTS. Nguyễn Văn Minh', role: 'architect_partner', company_name: 'M-Arch Design & Build', desc: 'Kiến trúc sư / Đối tác OEM-ODM' },
   { id: 'a0000000-0000-0000-0000-000000000002', phone: '0900000002', name: 'Lê Kế Toán', role: 'accounting', desc: 'Đối soát tài chính & thanh toán quốc tế' },
