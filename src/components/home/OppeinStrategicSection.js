@@ -18,6 +18,8 @@ export default function OppeinStrategicSection() {
 
   return (
     <div className="space-y-16 pt-14">
+      <OppeinShowroom />
+
       {/* KHỐI 1: 3 TRỤ CỘT DỊCH VỤ TRỌNG TÂM */}
       <section id="he-sinh-thai" className="scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         <div className="max-w-3xl">
@@ -141,8 +143,6 @@ export default function OppeinStrategicSection() {
           </div>
         </div>
       </section>
-
-      <OppeinShowroom />
 
       {/* KHỐI 2: ĐỐI TÁC SẢN XUẤT CHIẾN LƯỢC: OPPEIN */}
       <section id="oppein-partner" className="scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
