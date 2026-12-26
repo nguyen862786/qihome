@@ -1,0 +1,20 @@
+# ⚠️ TỰ SINH bởi scripts/sync-ai-config.py từ .claude/ — không sửa tay.
+# Manifest tra cứu (không phải cấu hình Codex). Cấu hình thật: .codex/config.toml.
+
+[project]
+agents_entrypoint = "AGENTS.md"
+
+[agents]
+available = ["devops-engineer", "project-manager", "qa-test-engineer", "software-engineer"]
+
+[rules]
+source_dir = ".claude/rules"
+files = [
+  "agent/multi-agent.md",
+  "agent/token.md",
+  "code/folder-structure.md",
+  "code/naming-conventions.md",
+  "docs/asset-placement.md",
+  "docs/docs-placement.md",
+  "docs/roadmap-sync.md",
+]

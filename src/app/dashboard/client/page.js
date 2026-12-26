@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import ContainerTrackingTimeline from '@/components/logistics/ContainerTrackingTimeline';
+import { dbFetchLogisticsByProject, dbScanContainerPackage } from '@/lib/dbService';
 
 // Mock client project details
 const MOCK_PROJECT = {
@@ -25,27 +27,27 @@ const MOCK_PROJECT = {
 const MOCK_REPORTS = [
   {
     id: 'rep-1',
-    title: 'Lắp ráp hệ tủ bếp dưới & phụ kiện bản lề Blum',
-    date: '12/07/2026',
+    title: 'Quét QR mở 14/38 kiện Flat-pack hệ tủ bếp OPPEIN Starmoon (5 hệ thống)',
+    date: '26/12/2026',
     image: '/images/cb17520f98fa50444b4d580964fc69e7.jpg',
     status: 'QC_PASSED',
-    details: 'Đội thợ Hùng Vương lắp đặt hoàn thiện ray âm tủ và tay nâng cánh tủ Blum. Bản lề hoạt động êm ái.'
+    details: 'Kiện hàng khung gỗ từ nhà máy OPPEIN Quảng Châu nguyên đai, cốt ván đạt chuẩn Formaldehyde ≤ 9mg/100g, khe cánh CNC chuẩn < 1.2mm.'
   },
   {
     id: 'rep-2',
-    title: 'Hoàn thiện lớp lót tường Dulux EasyClean',
-    date: '09/07/2026',
+    title: 'Lắp đặt khung cửa gỗ giấu khuôn cách âm OPPEIN SilentCore 45dB',
+    date: '24/12/2026',
     image: '/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg',
     status: 'QC_PASSED',
-    details: 'Thi công lớp sơn bả và sơn lót thứ 2 chống nấm mốc ẩm ướt tại khu vực phòng khách.'
+    details: 'Cân laser cao độ kịch trần 2m40, bản lề âm 3D vận hành êm tuyệt đối, không phát sinh bụi cưa tại căn hộ.'
   },
   {
     id: 'rep-3',
-    title: 'Nghiệm thu phần thô điện nước & đế âm',
-    date: '06/07/2026',
+    title: 'Nghiệm thu mặt bằng chờ MEP khớp bản vẽ CAD nhà máy OPPEIN',
+    date: '20/12/2026',
     image: '/images/6080384cd8220dbc4c266ca5fd07b534.jpg',
     status: 'QC_PASSED',
-    details: 'Đo đạc khớp sơ đồ 2D CAD, chôn hộp đế âm tường và luồn ống nhựa bọc dây chống cháy.'
+    details: 'Định vị tim cấp thoát nước và ổ cắm thiết bị bếp khớp 100% thông số BOM/CAD trước khi Container cập cảng.'
   }
 ];
 
@@ -61,6 +63,7 @@ export default function ClientDashboard() {
 
   // Dashboard state
   const [project, setProject] = useState(null);
+  const [logistics, setLogistics] = useState(null);
   const [reports, setReports] = useState([]);
   const [activeTab, setActiveTab] = useState('timeline'); // 'timeline' | 'finance' | 'collab' | 'loyalty' | 'referral' | 'review'
   
@@ -87,9 +90,22 @@ export default function ClientDashboard() {
       setProject(data);
       setIsLoggedIn(true);
       setReports(MOCK_REPORTS);
+      dbFetchLogisticsByProject(data.id, data.projectCode).then(({ data: ship }) => setLogistics(ship));
     }
     checkDatabaseConnection();
   }, []);
+
+  useEffect(() => {
+    if (project) {
+      dbFetchLogisticsByProject(project.id, project.projectCode).then(({ data: ship }) => setLogistics(ship));
+    }
+  }, [project]);
+
+  const handleScanQrPackage = async () => {
+    if (!logistics) return;
+    const { data: updated } = await dbScanContainerPackage(logistics, 1);
+    if (updated) setLogistics(updated);
+  };
 
   const checkDatabaseConnection = () => {
     const isConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && 
@@ -292,6 +308,16 @@ export default function ClientDashboard() {
             >
               {loading ? 'Đang xác thực...' : 'Đăng Nhập Cổng Khách Hàng'}
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setContractCode('HĐ-HAUNGHIA-001');
+                setPassword('123456');
+              }}
+              className="w-full bg-[#faf8f5] hover:bg-slate-100 border border-[#ebdcb9] text-slate-700 font-bold py-2.5 rounded-xl transition text-[11px]"
+            >
+              ⚡ Điền nhanh Hợp đồng Demo (HĐ-HAUNGHIA-001 / 123456)
+            </button>
           </form>
 
           <div className="mt-6 pt-4 border-t border-slate-100 text-center">
@@ -340,8 +366,8 @@ export default function ClientDashboard() {
                 : 'text-slate-400 hover:text-white hover:bg-slate-900/40'
             }`}
           >
-            <span>📈</span>
-            <span>Tiến Độ Thi Công</span>
+            <span>🚢</span>
+            <span>Container & Lắp Ráp</span>
           </button>
 
           <button
@@ -451,9 +477,15 @@ export default function ClientDashboard() {
             </div>
           </div>
 
-          {/* TAB 1: Construction Timeline & Site Feed */}
+          {/* TAB 1: Cross-Border Container Tracking & Site Assembly Feed */}
           {activeTab === 'timeline' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="space-y-8">
+              <ContainerTrackingTimeline
+                tracking={logistics}
+                onScanPackage={handleScanQrPackage}
+              />
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
               
               {/* Construction Reports Feed */}
               <div className="lg:col-span-8 space-y-6">
@@ -500,9 +532,10 @@ export default function ClientDashboard() {
                     Còn {getDaysLeft()} ngày
                   </div>
                   <p className="text-[10px] text-slate-500 leading-relaxed">
-                    * Dự toán thời gian lắp đặt thô và hoàn thiện chi tiết trang trí căn hộ Vinhomes.
+                    * Lắp đặt module Flat-pack OPPEIN nhập khẩu nguyên Container — chuẩn xác từng milimet, bảo hành chính hãng 5 năm.
                   </p>
                 </div>
+              </div>
               </div>
             </div>
           )}
@@ -560,14 +593,14 @@ export default function ClientDashboard() {
                           </td>
                         </tr>
                         <tr>
-                          <td className="py-3 px-2 font-bold">Đợt 2 (30% sau khi gỗ An Cường xuất xưởng)</td>
+                          <td className="py-3 px-2 font-bold">Đợt 2 (30% khi đóng kiện Flat-pack lên Container rời cảng OPPEIN)</td>
                           <td className="py-3 px-2">{project.nextPaymentDate}</td>
                           <td className="py-3 px-2 text-right font-black">
                             {Math.round(Math.max(0, project.totalAmount - project.vinSubsidy) * 0.3).toLocaleString('vi-VN')}đ
                           </td>
                           <td className="py-3 px-2 text-right">
                             <span className="px-2.5 py-0.5 bg-amber-500/10 text-amber-600 border border-amber-500/20 text-[9px] font-bold rounded">
-                              Chờ nghiệm thu gỗ
+                              Container đang thông quan
                             </span>
                           </td>
                         </tr>

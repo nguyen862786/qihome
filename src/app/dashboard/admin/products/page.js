@@ -4,9 +4,10 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { OPPEIN_CATALOG_ITEMS } from '@/data/oppeinCatalog';
 
-// Suppliers list
-const SUPPLIERS = ['An Cường', 'Blum', 'Dulux', 'Kohler', 'QiPrime', 'Euroto'];
+// Suppliers list (OPPEIN Strategic Ecosystem V2.0)
+const SUPPLIERS = ['OPPEIN', 'QiPrime', 'Blum', 'Kohler', 'Euroto'];
 
 // Category mappings
 const CATEGORIES_L1 = [
@@ -105,21 +106,30 @@ export default function AdminProductsDashboard() {
 
     if (useLiveDb) {
       try {
-        const { data, error } = await supabase.from('products').select('*');
+        const { data, error } = await supabase.from('oppein_catalog').select('*');
         if (!error && data && data.length > 0) {
           setProductsList(data);
           return;
         }
       } catch (err) {
-        console.warn('Failed querying products table, using storage fallbacks:', err.message);
+        console.warn('Failed querying oppein_catalog table, using storage fallbacks:', err.message);
       }
     }
 
-    // Combine static default products with custom local ones for sandbox view
-    const defaultData = [
-      { id: '1', sku: 'SF-LTH-01', name: 'Sofa Da Cao Cấp Indochine', supplier: 'QiPrime', catL1: 'Đồ rời', catL2: 'Sofa', importPrice: 20000000, price: 28000000, listedPrice: 28000000, unit: 'Bộ', inStockQty: 5, allowPreOrder: false, imageUrl: '/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg', shelfLocation: 'Kệ A1 - Kho Hậu Nghĩa', isActive: true, aiTags: 'sofa da, màu nâu, indochine, phòng khách', desc: 'Khung gỗ sồi Ý, bọc da bò nhập khẩu.', specs: '2m4 x 0.9m' },
-      { id: '2', sku: 'LT-CHR-02', name: 'Đèn Chùm Pha Lê Indochine', supplier: 'Euroto', catL1: 'Đồ decor nghệ thuật', catL2: 'Đèn chùm', importPrice: 11000000, price: 15000000, listedPrice: 15000000, unit: 'Bộ', inStockQty: 3, allowPreOrder: true, preOrderLeadDays: '7 ngày', imageUrl: '/images/365c4c688df7b1f8f2b304bdc8d8f8ee.jpg', shelfLocation: 'Kệ B3 - Kho Hậu Nghĩa', isActive: true, aiTags: 'đèn chùm, pha lê, cổ điển, ánh sáng ấm', desc: 'Đồng thau + Pha lê K9 cao cấp.', specs: 'Đường kính 80cm' }
-    ];
+    // Combine OPPEIN default catalog products with custom local ones for sandbox view
+    const defaultData = OPPEIN_CATALOG_ITEMS.map((item) => ({
+      ...item,
+      supplier: item.brand || 'OPPEIN',
+      catL1: 'Đồ gỗ liền tường',
+      catL2: item.oppein_system,
+      listedPrice: item.price,
+      imageUrl: item.image,
+      inStockQty: 12,
+      allowPreOrder: true,
+      preOrderLeadDays: '21 - 28 ngày (Container)',
+      shelfLocation: `Nhà máy OPPEIN ${item.factory_origin}`,
+      isActive: true,
+    }));
 
     // Merge default and local
     const merged = [...parsedLocal, ...defaultData.filter(d => !parsedLocal.some(p => p.sku === d.sku))];
@@ -217,7 +227,7 @@ export default function AdminProductsDashboard() {
 
     if (isLive) {
       try {
-        const { error } = await supabase.from('products').delete().eq('id', id);
+        const { error } = await supabase.from('oppein_catalog').delete().eq('id', id);
         if (error) throw error;
       } catch (err) {
         console.warn('DB delete error, processing locally:', err.message);
@@ -267,16 +277,35 @@ export default function AdminProductsDashboard() {
     };
 
     if (isLive) {
+      const dbPayload = {
+        sku,
+        name,
+        brand: supplier || 'OPPEIN',
+        oppein_system: 'kitchen_5_systems',
+        formaldehyde_standard: '≤ 9mg/100g',
+        warranty_years: 5,
+        import_price: Number(importPrice),
+        price: Number(listedPrice),
+        original_price: Math.round(Number(listedPrice) * 1.18),
+        unit: uom,
+        image_url: imageUrl,
+        description,
+        specs,
+        in_stock_qty: Number(inStockQty),
+        allow_pre_order: allowPreOrder,
+        lead_time_days: preOrderLeadDays,
+        is_active: isActive,
+      };
       try {
         if (isEditMode) {
-          const { error } = await supabase.from('products').update(payload).eq('id', currentId);
+          const { error } = await supabase.from('oppein_catalog').update(dbPayload).eq('id', currentId);
           if (error) throw error;
         } else {
-          const { error } = await supabase.from('products').insert([payload]);
+          const { error } = await supabase.from('oppein_catalog').insert([dbPayload]);
           if (error) throw error;
         }
       } catch (err) {
-        console.warn('Supabase products table insert error, fallback to local storage:', err.message);
+        console.warn('Supabase oppein_catalog insert error, fallback to local storage:', err.message);
       }
     }
 

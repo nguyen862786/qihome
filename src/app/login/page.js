@@ -6,11 +6,13 @@ import { supabase } from '@/lib/supabase';
 
 // Mock profiles from seed.sql for sandbox login
 const SANDBOX_PROFILES = [
-  { id: 'a0000000-0000-0000-0000-000000000001', phone: '0900000001', name: 'Nguyễn Duy Quang', role: 'admin', desc: 'Chủ tịch / Giám đốc tối cao' },
-  { id: 'a0000000-0000-0000-0000-000000000002', phone: '0900000002', name: 'Lê Kế Toán', role: 'accounting', desc: 'Đối soát tài chính & công nợ' },
-  { id: 'a0000000-0000-0000-0000-000000000003', phone: '0900000003', name: 'Trần Văn Giám Sát', role: 'site_manager', desc: 'Giám sát hiện trường Hậu Nghĩa' },
-  { id: 'a0000000-0000-0000-0000-000000000004', phone: '0900000004', name: 'Thầu Phụ Hùng Vương', role: 'subcontractor', desc: 'Đội thi công đồ gỗ & hoàn thiện' },
-  { id: 'a0000000-0000-0000-0000-000000000005', phone: '0900000005', name: 'Lê Thu Trang', role: 'sales', desc: 'Sales Affiliate Vinhomes' }
+  { id: 'a0000000-0000-0000-0000-000000000001', phone: '0900000001', name: 'Nguyễn Duy Quang', role: 'admin', desc: 'Chủ tịch / Ban điều hành tối cao' },
+  { id: 'a0000000-0000-0000-0000-000000000006', phone: '0900000006', name: 'Showroom OPPEIN Long An', role: 'showroom_partner', partner_region: 'Long An & Bình Dương', desc: 'Đại lý / Showroom nhượng quyền tỉnh' },
+  { id: 'a0000000-0000-0000-0000-000000000007', phone: '0900000007', name: 'KTS. Nguyễn Văn Minh', role: 'architect_partner', company_name: 'M-Arch Design & Build', desc: 'Kiến trúc sư / Đối tác OEM-ODM' },
+  { id: 'a0000000-0000-0000-0000-000000000002', phone: '0900000002', name: 'Lê Kế Toán', role: 'accounting', desc: 'Đối soát tài chính & thanh toán quốc tế' },
+  { id: 'a0000000-0000-0000-0000-000000000003', phone: '0900000003', name: 'Trần Văn Giám Sát', role: 'site_manager', desc: 'Giám sát QC lắp ráp module OPPEIN' },
+  { id: 'a0000000-0000-0000-0000-000000000004', phone: '0900000004', name: 'Đội Lắp Đặt Hùng Vương', role: 'subcontractor', desc: 'Kỹ thuật lắp đặt kiện Flat-pack QR' },
+  { id: 'a0000000-0000-0000-0000-000000000005', phone: '0900000005', name: 'Lê Thu Trang', role: 'sales', desc: 'Sales Affiliate Cư dân Vinhomes' }
 ];
 
 export default function LoginPage() {
@@ -56,6 +58,12 @@ export default function LoginPage() {
         break;
       case 'sales':
         router.push('/dashboard/sales');
+        break;
+      case 'showroom_partner':
+        router.push('/dashboard/showroom');
+        break;
+      case 'architect_partner':
+        router.push('/dashboard/architect');
         break;
       default:
         router.push('/');
@@ -352,7 +360,7 @@ export default function LoginPage() {
         <div className="mt-6 pt-6 border-t border-slate-200">
           <div className="flex items-center justify-between mb-4">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Sandbox Bypass (Mô phỏng Thợ/Kế toán)
+              Sandbox Bypass — 7 Vai Trò Hệ Sinh Thái OPPEIN B2B2C
             </span>
           </div>
 

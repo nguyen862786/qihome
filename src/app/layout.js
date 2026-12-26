@@ -16,8 +16,9 @@ const outfit = Outfit({
 });
 
 export const metadata = {
-  title: "QiHome.vn - Kỷ Nguyên Thiết Kế Nội Thất AI",
-  description: "Thiết kế & Số hóa định mức hoàn thiện nội thất dành riêng cho cư dân Vinhomes.",
+  title: "QiHome.vn × OPPEIN — Nền Tảng Thiết Kế AI & Chuỗi Cung Ứng Nội Thất Toàn Cầu",
+  description:
+    "Hệ sinh thái công nghệ thiết kế AI, thư viện 3D OPPEIN thật 100%, nhập khẩu nguyên Container Flat-pack QR và đặc quyền cư dân Vinhomes & Đại lý toàn quốc.",
 };
 
 export default function RootLayout({ children }) {

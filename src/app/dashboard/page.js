@@ -2,12 +2,12 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { ROLE_DASHBOARD_ROUTES } from '@/types/database.types';
 
 export default function DashboardPortal() {
   const router = useRouter();
 
   useEffect(() => {
-    // 1. Fetch user profile from local storage
     const stored = localStorage.getItem('qihome_user_profile');
     if (!stored) {
       router.push('/login');
@@ -16,27 +16,9 @@ export default function DashboardPortal() {
 
     try {
       const user = JSON.parse(stored);
-      // 2. Redirect to their specific dashboard based on role
-      switch (user.role) {
-        case 'admin':
-          router.push('/dashboard/admin');
-          break;
-        case 'accounting':
-          router.push('/dashboard/accounting');
-          break;
-        case 'site_manager':
-          router.push('/dashboard/site-manager');
-          break;
-        case 'subcontractor':
-          router.push('/dashboard/subcontractor');
-          break;
-        case 'sales':
-          router.push('/dashboard/sales');
-          break;
-        default:
-          router.push('/');
-      }
-    } catch (e) {
+      const target = ROLE_DASHBOARD_ROUTES[user.role] || '/';
+      router.push(target);
+    } catch {
       router.push('/login');
     }
   }, [router]);
@@ -44,8 +26,8 @@ export default function DashboardPortal() {
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center text-slate-400 text-xs">
       <div className="flex flex-col items-center space-y-4">
-        <span className="animate-spin rounded-full h-6 w-6 border-2 border-amber-500 border-t-transparent"></span>
-        <p className="tracking-wide">Đang định tuyến Cổng Dashboard...</p>
+        <span className="animate-spin rounded-full h-6 w-6 border-2 border-amber-500 border-t-transparent" />
+        <p className="tracking-wide">Đang định tuyến Cổng Dashboard Hệ sinh thái OPPEIN...</p>
       </div>
     </div>
   );
