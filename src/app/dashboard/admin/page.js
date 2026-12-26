@@ -3,25 +3,97 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useDashboardProfile } from '@/components/useBrowserRecord';
+import { isSupabaseLive } from '@/lib/dbService';
 import { supabase } from '@/lib/supabase';
 
+const MOCK_FINANCIALS = {
+  totalRevenue: 2200000000,
+  vinSubsidy: 132000000,
+  bankDisbursed: 1500000000,
+  profitGross: 350000000
+};
+
+const MOCK_REQUESTS = [
+  { id: 'req-1', projectCode: 'PRJ-HAUNGHIA-102', contractor: 'Thầu Phụ Hùng Vương', sku: 'BL-DAMP-05', qty: 2, item: 'Ray trượt giảm chấn Blum', reason: 'Thợ thi công cắt hỏng gỗ nẹp bản lề.' },
+  { id: 'req-2', projectCode: 'PRJ-HAUNGHIA-104', contractor: 'Thầu Phụ Đông Á', sku: 'DL-UX-18', qty: 4, item: 'Sơn nước Dulux EasyClean', reason: 'Diện tích tường thô bị hút sơn nhiều hơn dự toán.' }
+];
+
+const MOCK_HEALTH = [
+  { code: 'PRJ-HAUNGHIA-101', client: 'Phan Văn Trị', progress: 10, status: 'pending_design', alert: 'green', desc: 'Đã ký HĐ, đang chuẩn bị concept phối cảnh AI.', type: 'Chung cư', vinhomes: 'Vinhomes Hậu Nghĩa', location: 'Tòa S1.02 - Căn 1205', total_amount: 500000000, created_at: '2026-06-01', expected_delivery: '15/07/2026' },
+  { code: 'PRJ-HAUNGHIA-102', client: 'Hoàng Thị Hoa', progress: 45, status: 'in_production', alert: 'green', desc: 'Hàng đã về kho vệ tinh, đang tiến hành lắp đặt.', type: 'Nhà phố', vinhomes: 'Vinhomes Hậu Nghĩa', location: 'Liền kề LK-08', total_amount: 450000000, created_at: '2026-05-15', expected_delivery: '30/06/2026' },
+  { code: 'PRJ-GRANDPARK-201', client: 'Nguyễn Thị Bình', progress: 85, status: 'qc_inspection', alert: 'yellow', desc: 'Đang làm kiểm tra QC checklist gỗ liền tường.', type: 'Chung cư', vinhomes: 'Vinhomes Grand Park', location: 'Tòa L3 - Căn 2004', total_amount: 600000000, created_at: '2026-04-20', expected_delivery: '05/06/2026' },
+  { code: 'PRJ-OCEANPARK-301', client: 'Trịnh Quốc Bảo', progress: 100, status: 'completed', alert: 'green', desc: 'Công trình đã bàn giao hoàn thiện, đạt QC.', type: 'Biệt thự', vinhomes: 'Vinhomes Ocean Park', location: 'Biệt thự San Hô SH-12', total_amount: 650000000, created_at: '2026-03-10', expected_delivery: '25/04/2026' }
+];
+
+const MOCK_SCORECARDS = [
+  { name: 'Thầu Phụ Hùng Vương', type: 'Đồ gỗ & Hoàn thiện', rating: 'Hạng A', score: 9.2, speed: 9.5, reworks: 2, notes: 'Thi công sắc nét, đúng thời hạn bàn giao.' },
+  { name: 'Thầu Phụ Đông Á', type: 'Cơ điện & Sơn bả', rating: 'Hạng B', score: 8.1, speed: 7.8, reworks: 5, notes: 'Sơn bả thạch cao đợt đầu hơi loang, đã yêu cầu sửa đổi.' },
+  { name: 'Studio Hoàng Gia', type: 'Thiết kế & Concept', rating: 'Hạng A', score: 9.5, speed: 9.2, reworks: 0, notes: 'Concept 3D dựng AI chuẩn chỉ, cư dân duyệt nhanh.' },
+  { name: 'Nhà Máy Qi Wood', type: 'Nhà máy Sản xuất', rating: 'Hạng A', score: 9.8, speed: 9.6, reworks: 1, notes: 'Sản xuất gỗ công nghiệp An Cường đúng tiến độ và định mức BOM.' }
+];
+
+const MOCK_SUBS = [
+  { id: 'a0000000-0000-0000-0000-000000000004', full_name: 'Thầu Phụ Hùng Vương' },
+  { id: 'sub-east-asia', full_name: 'Thầu Phụ Đông Á' }
+];
+
+// Mock Sales statistics
+const MOCK_SALES_DATA = {
+  month: {
+    personalRevenue: 400000000,
+    floorRevenue: 1800000000,
+    contractsCount: 4,
+    leaderboard: [
+      { name: 'Nguyễn Minh Nam', role: 'Sales Lead', amount: 1200000000, count: 2 },
+      { name: 'Lê Thu Trang', role: 'Affiliate Partner', amount: 400000000, count: 1 },
+      { name: 'Trần Hoàng Bách', role: 'Sales Consultant', amount: 200000000, count: 1 }
+    ]
+  },
+  quarter: {
+    personalRevenue: 1200000000,
+    floorRevenue: 5400000000,
+    contractsCount: 12,
+    leaderboard: [
+      { name: 'Nguyễn Minh Nam', role: 'Sales Lead', amount: 3100000000, count: 6 },
+      { name: 'Lê Thu Trang', role: 'Affiliate Partner', amount: 1500000000, count: 4 },
+      { name: 'Trần Hoàng Bách', role: 'Sales Consultant', amount: 800000000, count: 2 }
+    ]
+  },
+  year: {
+    personalRevenue: 4500000000,
+    floorRevenue: 21000000000,
+    contractsCount: 45,
+    leaderboard: [
+      { name: 'Nguyễn Minh Nam', role: 'Sales Lead', amount: 12500000000, count: 25 },
+      { name: 'Lê Thu Trang', role: 'Affiliate Partner', amount: 5500000000, count: 12 },
+      { name: 'Trần Hoàng Bách', role: 'Sales Consultant', amount: 3000000000, count: 8 }
+    ]
+  }
+};
+
 export default function AdminDashboard() {
+  const profile = useDashboardProfile('admin');
+  return profile && <Workspace key={profile.id} profile={profile} />;
+}
+
+function Workspace({ profile }) {
   const router = useRouter();
-  const [profile, setProfile] = useState(null);
-  const [isLive, setIsLive] = useState(false);
+
+  const isLive = isSupabaseLive();
   const [activeTab, setActiveTab] = useState('health'); // 'health' | 'clients' | 'vendors' | 'sales_affiliate' | 'requests' | 'financial_report'
   
   // Dashboard real-time states
-  const [financials, setFinancials] = useState({
+  const [financials, setFinancials] = useState(!isLive ? MOCK_FINANCIALS : {
     totalRevenue: 0,
     vinSubsidy: 0,
     bankDisbursed: 0,
     profitGross: 0
   });
 
-  const [overBudgetRequests, setOverBudgetRequests] = useState([]);
-  const [projectHealth, setProjectHealth] = useState([]);
-  const [scorecards, setScorecards] = useState([]);
+  const [overBudgetRequests, setOverBudgetRequests] = useState(isLive ? [] : MOCK_REQUESTS);
+  const [projectHealth, setProjectHealth] = useState(isLive ? [] : MOCK_HEALTH);
+  const [scorecards, setScorecards] = useState(isLive ? [] : MOCK_SCORECARDS);
   const [loading, setLoading] = useState(false);
 
   // Filters for Project Health / Client Tab
@@ -34,8 +106,8 @@ export default function AdminDashboard() {
   const [salesTimeFilter, setSalesTimeFilter] = useState('month'); // 'month' | 'quarter' | 'year'
 
   // New Vendor Evaluation Form states
-  const [subcontractorsList, setSubcontractorsList] = useState([]);
-  const [selectedSubId, setSelectedSubId] = useState('');
+  const [subcontractorsList, setSubcontractorsList] = useState(isLive ? [] : MOCK_SUBS);
+  const [selectedSubId, setSelectedSubId] = useState(isLive ? '' : MOCK_SUBS[0].id);
   const [formQuality, setFormQuality] = useState(9.0);
   const [formSpeed, setFormSpeed] = useState(9.0);
   const [formReworks, setFormReworks] = useState(0);
@@ -43,105 +115,7 @@ export default function AdminDashboard() {
   const [formSuccess, setFormSuccess] = useState('');
 
   // Fallback static data
-  const MOCK_FINANCIALS = {
-    totalRevenue: 2200000000,
-    vinSubsidy: 132000000,
-    bankDisbursed: 1500000000,
-    profitGross: 350000000
-  };
-
-  const MOCK_REQUESTS = [
-    { id: 'req-1', projectCode: 'PRJ-HAUNGHIA-102', contractor: 'Thầu Phụ Hùng Vương', sku: 'BL-DAMP-05', qty: 2, item: 'Ray trượt giảm chấn Blum', reason: 'Thợ thi công cắt hỏng gỗ nẹp bản lề.' },
-    { id: 'req-2', projectCode: 'PRJ-HAUNGHIA-104', contractor: 'Thầu Phụ Đông Á', sku: 'DL-UX-18', qty: 4, item: 'Sơn nước Dulux EasyClean', reason: 'Diện tích tường thô bị hút sơn nhiều hơn dự toán.' }
-  ];
-
-  const MOCK_HEALTH = [
-    { code: 'PRJ-HAUNGHIA-101', client: 'Phan Văn Trị', progress: 10, status: 'pending_design', alert: 'green', desc: 'Đã ký HĐ, đang chuẩn bị concept phối cảnh AI.', type: 'Chung cư', vinhomes: 'Vinhomes Hậu Nghĩa', location: 'Tòa S1.02 - Căn 1205', total_amount: 500000000, created_at: '2026-06-01', expected_delivery: '15/07/2026' },
-    { code: 'PRJ-HAUNGHIA-102', client: 'Hoàng Thị Hoa', progress: 45, status: 'in_production', alert: 'green', desc: 'Hàng đã về kho vệ tinh, đang tiến hành lắp đặt.', type: 'Nhà phố', vinhomes: 'Vinhomes Hậu Nghĩa', location: 'Liền kề LK-08', total_amount: 450000000, created_at: '2026-05-15', expected_delivery: '30/06/2026' },
-    { code: 'PRJ-GRANDPARK-201', client: 'Nguyễn Thị Bình', progress: 85, status: 'qc_inspection', alert: 'yellow', desc: 'Đang làm kiểm tra QC checklist gỗ liền tường.', type: 'Chung cư', vinhomes: 'Vinhomes Grand Park', location: 'Tòa L3 - Căn 2004', total_amount: 600000000, created_at: '2026-04-20', expected_delivery: '05/06/2026' },
-    { code: 'PRJ-OCEANPARK-301', client: 'Trịnh Quốc Bảo', progress: 100, status: 'completed', alert: 'green', desc: 'Công trình đã bàn giao hoàn thiện, đạt QC.', type: 'Biệt thự', vinhomes: 'Vinhomes Ocean Park', location: 'Biệt thự San Hô SH-12', total_amount: 650000000, created_at: '2026-03-10', expected_delivery: '25/04/2026' }
-  ];
-
-  const MOCK_SCORECARDS = [
-    { name: 'Thầu Phụ Hùng Vương', type: 'Đồ gỗ & Hoàn thiện', rating: 'Hạng A', score: 9.2, speed: 9.5, reworks: 2, notes: 'Thi công sắc nét, đúng thời hạn bàn giao.' },
-    { name: 'Thầu Phụ Đông Á', type: 'Cơ điện & Sơn bả', rating: 'Hạng B', score: 8.1, speed: 7.8, reworks: 5, notes: 'Sơn bả thạch cao đợt đầu hơi loang, đã yêu cầu sửa đổi.' },
-    { name: 'Studio Hoàng Gia', type: 'Thiết kế & Concept', rating: 'Hạng A', score: 9.5, speed: 9.2, reworks: 0, notes: 'Concept 3D dựng AI chuẩn chỉ, cư dân duyệt nhanh.' },
-    { name: 'Nhà Máy Qi Wood', type: 'Nhà máy Sản xuất', rating: 'Hạng A', score: 9.8, speed: 9.6, reworks: 1, notes: 'Sản xuất gỗ công nghiệp An Cường đúng tiến độ và định mức BOM.' }
-  ];
-
-  const MOCK_SUBS = [
-    { id: 'a0000000-0000-0000-0000-000000000004', full_name: 'Thầu Phụ Hùng Vương' },
-    { id: 'sub-east-asia', full_name: 'Thầu Phụ Đông Á' }
-  ];
-
-  // Mock Sales statistics
-  const MOCK_SALES_DATA = {
-    month: {
-      personalRevenue: 400000000,
-      floorRevenue: 1800000000,
-      contractsCount: 4,
-      leaderboard: [
-        { name: 'Nguyễn Minh Nam', role: 'Sales Lead', amount: 1200000000, count: 2 },
-        { name: 'Lê Thu Trang', role: 'Affiliate Partner', amount: 400000000, count: 1 },
-        { name: 'Trần Hoàng Bách', role: 'Sales Consultant', amount: 200000000, count: 1 }
-      ]
-    },
-    quarter: {
-      personalRevenue: 1200000000,
-      floorRevenue: 5400000000,
-      contractsCount: 12,
-      leaderboard: [
-        { name: 'Nguyễn Minh Nam', role: 'Sales Lead', amount: 3100000000, count: 6 },
-        { name: 'Lê Thu Trang', role: 'Affiliate Partner', amount: 1500000000, count: 4 },
-        { name: 'Trần Hoàng Bách', role: 'Sales Consultant', amount: 800000000, count: 2 }
-      ]
-    },
-    year: {
-      personalRevenue: 4500000000,
-      floorRevenue: 21000000000,
-      contractsCount: 45,
-      leaderboard: [
-        { name: 'Nguyễn Minh Nam', role: 'Sales Lead', amount: 12500000000, count: 25 },
-        { name: 'Lê Thu Trang', role: 'Affiliate Partner', amount: 5500000000, count: 12 },
-        { name: 'Trần Hoàng Bách', role: 'Sales Consultant', amount: 3000000000, count: 8 }
-      ]
-    }
-  };
-
-  useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (!stored) {
-      router.push('/login');
-      return;
-    }
-    const user = JSON.parse(stored);
-    if (user.role !== 'admin') {
-      router.push('/');
-      return;
-    }
-    setProfile(user);
-    checkConnection();
-  }, [router]);
-
-  const checkConnection = async () => {
-    const isConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && 
-                         !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('your-project-id');
-    setIsLive(isConfigured);
-    
-    if (isConfigured) {
-      await loadLiveAdminData();
-    } else {
-      setFinancials(MOCK_FINANCIALS);
-      setOverBudgetRequests(MOCK_REQUESTS);
-      setProjectHealth(MOCK_HEALTH);
-      setScorecards(MOCK_SCORECARDS);
-      setSubcontractorsList(MOCK_SUBS);
-      if (MOCK_SUBS.length > 0) setSelectedSubId(MOCK_SUBS[0].id);
-    }
-  };
-
-  // Load real-time admin KPIs and Vendor Evaluations
-  const loadLiveAdminData = async () => {
+  const loadLiveAdminData = React.useCallback(async () => {
     try {
       // 1. Fetch Projects
       const { data: projects, error: pError } = await supabase.from('projects').select('*');
@@ -165,8 +139,7 @@ export default function AdminDashboard() {
         .select('id, full_name')
         .eq('role', 'subcontractor');
       if (sError) throw sError;
-      setSubcontractorsList(subs || MOCK_SUBS);
-      if (subs && subs.length > 0) setSelectedSubId(subs[0].id);
+
 
       // 4. Fetch Vendor Evaluations
       const { data: evals, error: eError } = await supabase
@@ -238,12 +211,12 @@ export default function AdminDashboard() {
         });
       }
 
-      setFinancials({
+      const totals = {
         totalRevenue,
         vinSubsidy,
         bankDisbursed,
         profitGross: Math.round(profitGross)
-      });
+      };
 
       // Map over budget requests
       const mappedRequests = (requests || []).map(r => ({
@@ -256,8 +229,7 @@ export default function AdminDashboard() {
         reason: r.evidence_image_url ? 'Yêu cầu ứng phát sinh do thợ thi công lỗi hoặc hao hụt thực tế.' : 'Ứng vật tư dự phòng.',
         image: r.evidence_image_url
       }));
-      setOverBudgetRequests(mappedRequests);
-      setProjectHealth(healthList);
+      let cards = [];
 
       // Group evaluations by vendor to render dynamically
       if (evals && evals.length > 0) {
@@ -295,19 +267,33 @@ export default function AdminDashboard() {
             notes: group.notesList[0] || 'Chưa ghi chú'
           };
         });
-        setScorecards(dynamicScorecards);
-      } else {
-        setScorecards(MOCK_SCORECARDS);
+        cards = dynamicScorecards;
       }
-
+      return { subs, totals, mappedRequests, healthList, cards };
     } catch (err) {
       console.error('Error loading live admin metrics:', err);
-      setFinancials(MOCK_FINANCIALS);
-      setOverBudgetRequests(MOCK_REQUESTS);
-      setProjectHealth(MOCK_HEALTH);
-      setScorecards(MOCK_SCORECARDS);
+      return null;
     }
-  };
+  }, []);
+
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
+  const [loadError, setLoadError] = useState(false);
+  useEffect(() => {
+    if (!isLive) return;
+    let active = true;
+    loadLiveAdminData().then(data => {
+      if (!active) return;
+      setLoadError(!data);
+      if (!data) return;
+      setSubcontractorsList(data.subs);
+      setSelectedSubId(data.subs[0]?.id || '');
+      setFinancials(data.totals);
+      setOverBudgetRequests(data.mappedRequests);
+      setProjectHealth(data.healthList);
+      setScorecards(data.cards);
+    });
+    return () => { active = false; };
+  }, [isLive, loadLiveAdminData, revision]);
 
   // Submit new Vendor Evaluation to database
   const handleSubmitEvaluation = async (e) => {
@@ -332,7 +318,7 @@ export default function AdminDashboard() {
 
         if (error) throw error;
         setFormSuccess('Đã gửi đánh giá năng lực đối tác lên LIVE DB thành công!');
-        await loadLiveAdminData();
+        refresh();
       } else {
         // Mock Sandbox simulation
         setFormSuccess('Đã lưu đánh giá (Mô phỏng Sandbox)!');
@@ -398,7 +384,7 @@ export default function AdminDashboard() {
           ]);
 
         alert(`Đã ${approved ? 'PHÊ DUYỆT' : 'TỪ CHỐI'} yêu cầu thành công trên LIVE DB!`);
-        await loadLiveAdminData();
+        refresh();
       } else {
         alert(`Đã ${approved ? 'PHÊ DUYỆT' : 'TỪ CHỐI'} yêu cầu thành công (Mô phỏng Sandbox)!`);
         setOverBudgetRequests(prev => prev.filter(r => r.id !== id));
@@ -417,7 +403,7 @@ export default function AdminDashboard() {
   return (
     <div className="min-h-screen text-slate-800 flex flex-col md:flex-row relative overflow-hidden bg-[#faf8f5]">
       {/* LEFT SIDEBAR PANEL (Matching the reference screenshots) */}
-      <aside className="w-full md:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
+      <aside className="w-full md:w-52 lg:w-64 shrink-0 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
         {/* Brand Header Logo */}
         <div className="p-6 border-b border-[#262832] flex items-center space-x-3">
           <span className="font-bold text-2xl tracking-wider text-[#c49a62] bg-[#c49a62]/10 border border-[#c49a62]/20 px-2 py-0.5 rounded-xl">Qi</span>
@@ -545,9 +531,9 @@ export default function AdminDashboard() {
       </aside>
 
       {/* RIGHT CONTENT AREA */}
-      <div className="flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
+      <div className="min-w-0 flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
         {/* Top Header Search & Notifications bar */}
-        <header className="h-16 border-b border-[#ebdcb9] bg-white px-8 flex justify-between items-center sticky top-0 z-20">
+        <header className="min-h-16 py-2 border-b border-[#ebdcb9] bg-white px-4 lg:px-8 flex flex-wrap gap-2 justify-between items-center sticky top-0 z-20">
           {/* Search input matching reference */}
           <div className="relative w-80 hidden md:block">
             <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
@@ -585,7 +571,8 @@ export default function AdminDashboard() {
         </header>
 
         {/* Content Body */}
-        <main className="p-8 space-y-6 flex-1">
+        <main className="p-4 lg:p-8 space-y-6 flex-1">
+          {loadError && <p role="alert">Không tải được số liệu quản trị. Vui lòng tải lại trang.</p>}
           {/* Welcome Dashboard Banner - Gold background matching screen */}
           <div className="bg-[#c49a62] text-white rounded-3xl p-6 relative overflow-hidden shadow-md flex justify-between items-center">
             <div className="relative z-10 space-y-1">
@@ -600,7 +587,7 @@ export default function AdminDashboard() {
           </div>
 
           {/* KPI Financial Cards (Arranged dynamically on top) */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
             <div className="bg-white border border-[#ebdcb9] rounded-2xl p-5 shadow-sm relative overflow-hidden group hover:border-[#c49a62]/60 transition duration-300">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Doanh thu lũy kế</div>
               <div className="text-xl font-black mt-2 text-[#c49a62]">{financials.totalRevenue.toLocaleString('vi-VN')}đ</div>
@@ -647,7 +634,7 @@ export default function AdminDashboard() {
                         <h3 className="text-sm font-bold text-slate-900 tracking-tight border-b border-slate-100 pb-3">📊 Tiến Độ Dự Án (Project Progress Health)</h3>
                         
                         {/* Search & Filters Row */}
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-[#faf8f5] p-3 rounded-xl border border-[#ebdcb9] text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 bg-[#faf8f5] p-3 rounded-xl border border-[#ebdcb9] text-xs">
                           <div className="space-y-1">
                             <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Tìm kiếm dự án / khách</label>
                             <input
@@ -992,7 +979,7 @@ export default function AdminDashboard() {
                               {vendor.rating}
                             </span>
                           </div>
-                          <p className="text-slate-500 italic">" {vendor.notes} "</p>
+                          <p className="text-slate-500 italic">“{vendor.notes}”</p>
                         </div>
                       ))}
                     </div>
@@ -1007,7 +994,7 @@ export default function AdminDashboard() {
                 <div className="lg:col-span-8 space-y-6">
                   {/* Sales performance details card */}
                   <div className="bg-white border border-[#ebdcb9] rounded-2xl p-6 space-y-4 shadow-sm text-slate-800 animate-fadeIn">
-                    <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                    <div className="flex flex-wrap gap-2 justify-between items-center border-b border-slate-100 pb-3">
                       <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center space-x-2">
                         <span>📢 Báo cáo doanh số & bảng xếp hạng</span>
                       </h3>
@@ -1025,7 +1012,7 @@ export default function AdminDashboard() {
                     </div>
 
                     {/* Sales overview chart details */}
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="bg-[#faf8f5] border border-[#ebdcb9] p-4 rounded-2xl space-y-1">
                         <div className="text-[10px] font-bold uppercase text-slate-500">Doanh thu Sale Cá Nhân</div>
                         <div className="text-lg font-black text-[#c49a62]">{currentSalesData.personalRevenue.toLocaleString('vi-VN')}đ</div>
@@ -1046,7 +1033,7 @@ export default function AdminDashboard() {
 
                       <div className="space-y-2">
                         {currentSalesData.leaderboard.map((sale, idx) => (
-                          <div key={idx} className="flex justify-between items-center p-3.5 bg-slate-50 border border-slate-100 rounded-xl">
+                          <div key={idx} className="flex flex-wrap gap-2 justify-between items-center p-3.5 bg-slate-50 border border-slate-100 rounded-xl">
                             <div className="flex items-center space-x-3">
                               <span className="w-5 h-5 rounded-full bg-[#c49a62]/10 border border-[#c49a62]/20 text-[#c49a62] font-black text-[10px] flex items-center justify-center">
                                 {idx + 1}

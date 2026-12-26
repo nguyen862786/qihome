@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useDashboardProfile } from '@/components/useBrowserRecord';
+import { isSupabaseLive } from '@/lib/dbService';
 import { supabase } from '@/lib/supabase';
 
 // Mock profiles from seed.sql for sandbox fallback
@@ -9,19 +11,35 @@ const SANDBOX_PROFILES = [
   { id: 'a0000000-0000-0000-0000-000000000004', phone: '0900000004', name: 'Thầu Phụ Hùng Vương', role: 'subcontractor' }
 ];
 
+const MOCK_PROJECTS = [
+  { id: 'b0000000-0000-0000-0000-000000000002', project_code: 'PRJ-HAUNGHIA-102', vinhomes_floor_căn: 'Tầng 08 - Căn 08A1' },
+  { id: 'b0000000-0000-0000-0000-000000000003', project_code: 'PRJ-HAUNGHIA-103', vinhomes_floor_căn: 'Tầng 15 - Căn 1502' }
+];
+
+const MOCK_BOM = [
+  { sku: 'AC-WD-402', item_name: 'Gỗ Melamine An Cường MS 402', remaining: 30, unit: 'Mét tới' },
+  { sku: 'BL-DAMP-05', item_name: 'Ray trượt giảm chấn Blum', remaining: 6, unit: 'Bộ' },
+  { sku: 'DL-UX-18', item_name: 'Sơn nội thất Dulux EasyClean', remaining: 6, unit: 'Thùng' }
+];
+
 export default function SubcontractorDashboard() {
+  const profile = useDashboardProfile('subcontractor');
+  return profile && <Workspace key={profile.id} profile={profile} />;
+}
+
+function Workspace({ profile }) {
   const router = useRouter();
-  const [profile, setProfile] = useState(null);
-  const [isLive, setIsLive] = useState(false);
+
+  const isLive = isSupabaseLive();
   
   // App states
-  const [projects, setProjects] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [projects, setProjects] = useState(isLive ? [] : MOCK_PROJECTS);
+  const [selectedProjectId, setSelectedProjectId] = useState(isLive ? '' : MOCK_PROJECTS[0].id);
   const [activeTab, setActiveTab] = useState('materials');
   
   // Materials states
-  const [bomItems, setBomItems] = useState([]);
-  const [selectedSku, setSelectedSku] = useState('');
+  const [bomItems, setBomItems] = useState(isLive ? [] : MOCK_BOM);
+  const [selectedSku, setSelectedSku] = useState(isLive ? '' : MOCK_BOM[0].sku);
   const [requestQty, setRequestQty] = useState(1);
   const [overBudget, setOverBudget] = useState(false);
   const [evidenceUrl, setEvidenceUrl] = useState('');
@@ -38,107 +56,40 @@ export default function SubcontractorDashboard() {
   const [reportSuccess, setReportSuccess] = useState('');
 
   // Fallback static data
-  const MOCK_PROJECTS = [
-    { id: 'p0000000-0000-0000-0000-000000000002', project_code: 'PRJ-HAUNGHIA-102', vinhomes_floor_căn: 'Tầng 08 - Căn 08A1' },
-    { id: 'p0000000-0000-0000-0000-000000000003', project_code: 'PRJ-HAUNGHIA-103', vinhomes_floor_căn: 'Tầng 15 - Căn 1502' }
-  ];
-
-  const MOCK_BOM = [
-    { sku: 'AC-WD-402', item_name: 'Gỗ Melamine An Cường MS 402', remaining: 30, unit: 'Mét tới' },
-    { sku: 'BL-DAMP-05', name: 'Ray trượt giảm chấn Blum', remaining: 6, unit: 'Bộ' },
-    { sku: 'DL-UX-18', name: 'Sơn nội thất Dulux EasyClean', remaining: 6, unit: 'Thùng' }
-  ];
-
   useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (!stored) {
-      router.push('/login');
-      return;
-    }
-    const user = JSON.parse(stored);
-    if (user.role !== 'subcontractor' && user.role !== 'admin') {
-      router.push('/');
-      return;
-    }
-    setProfile(user);
-    checkConnection(user);
-  }, [router]);
-
-  const checkConnection = async (user) => {
-    const isConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && 
-                         !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('your-project-id');
-    setIsLive(isConfigured);
-    
-    if (isConfigured) {
-      await loadProjects(user.id);
-    } else {
-      setProjects(MOCK_PROJECTS);
-      setSelectedProjectId(MOCK_PROJECTS[0].id);
-      loadMockBOM();
-    }
-  };
-
-  // Load projects from live DB
-  const loadProjects = async (userId) => {
-    try {
-      const { data, error } = await supabase
-        .from('projects')
-        .select('id, project_code, vinhomes_floor_căn')
-        .eq('subcontractor_id', userId);
-      
-      if (error) throw error;
-      if (data && data.length > 0) {
+    if (!isLive) return;
+    let active = true;
+    supabase.from('projects').select('id, project_code, vinhomes_floor_căn')
+      .eq('subcontractor_id', profile.id).then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          console.error('Không tải được dự án', error.message);
+          return;
+        }
         setProjects(data);
-        setSelectedProjectId(data[0].id);
-      } else {
-        setProjects(MOCK_PROJECTS);
-        setSelectedProjectId(MOCK_PROJECTS[0].id);
-      }
-    } catch (err) {
-      console.error('Error loading projects:', err);
-      setProjects(MOCK_PROJECTS);
-      setSelectedProjectId(MOCK_PROJECTS[0].id);
-    }
-  };
+        setSelectedProjectId(data[0]?.id || '');
+      });
+    return () => { active = false; };
+  }, [profile.id, isLive]);
 
-  // Load BOM items for selected project
   useEffect(() => {
-    if (!selectedProjectId) return;
-    if (isLive) {
-      loadLiveBOM(selectedProjectId);
-    } else {
-      loadMockBOM();
-    }
-  }, [selectedProjectId, isLive]);
-
-  const loadLiveBOM = async (projId) => {
-    try {
-      const { data, error } = await supabase
-        .from('bom_materials')
-        .select('sku, item_name, allocated_quantity, disbursed_quantity, unit')
-        .eq('project_id', projId);
-
-      if (error) throw error;
-      if (data) {
-        const mapped = data.map(item => ({
-          sku: item.sku,
-          item_name: item.item_name,
-          remaining: Math.max(0, item.allocated_quantity - item.disbursed_quantity),
-          unit: item.unit
-        }));
-        setBomItems(mapped);
-        if (mapped.length > 0) setSelectedSku(mapped[0].sku);
-      }
-    } catch (err) {
-      console.error('Error loading BOM:', err);
-      loadMockBOM();
-    }
-  };
-
-  const loadMockBOM = () => {
-    setBomItems(MOCK_BOM);
-    setSelectedSku(MOCK_BOM[0].sku);
-  };
+    if (!isLive || !selectedProjectId) return;
+    let active = true;
+    supabase.from('bom_materials')
+      .select('sku, item_name, allocated_quantity, disbursed_quantity, unit')
+      .eq('project_id', selectedProjectId).then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          console.error('Không tải được vật tư', error.message);
+          return;
+        }
+        setBomItems(data.map(item => ({
+          ...item, remaining: Math.max(0, item.allocated_quantity - item.disbursed_quantity),
+        })));
+        setSelectedSku(data[0]?.sku || '');
+      });
+    return () => { active = false; };
+  }, [isLive, selectedProjectId]);
 
   // Quantity selection change handler
   const handleQtyChange = (qty, sku) => {
@@ -157,6 +108,7 @@ export default function SubcontractorDashboard() {
     e.preventDefault();
     setQrToken('');
     setQrDetails(null);
+    if (!selectedProjectId || !selectedSku) return alert('Chọn dự án và vật tư trước khi gửi.');
     setSubmittingMaterial(true);
 
     const project = projects.find(p => p.id === selectedProjectId);
@@ -252,11 +204,17 @@ export default function SubcontractorDashboard() {
         });
         setGpsLoading(false);
       },
-      (error) => {
+      () => {
+        if (isLive) {
+          setGps(null);
+          setGpsLoading(false);
+          alert('Không lấy được vị trí. Hãy bật định vị và thử lại.');
+          return;
+        }
         setGps({
           lat: '10.879122',
           lng: '106.541240',
-          accuracy: '5.2'
+          accuracy: '5.2', sample: true
         });
         setGpsLoading(false);
       },
@@ -271,29 +229,45 @@ export default function SubcontractorDashboard() {
       alert('Vui lòng quét tọa độ GPS trước khi báo cáo để chống gian lận hiện trường!');
       return;
     }
+    if (!imageFile || !selectedProjectId) return alert('Chọn dự án và chụp ảnh thi công.');
     setSubmittingReport(true);
     
     try {
       if (isLive) {
+        // Only persist a real, access-controlled attachment reference.
+        const { data: session } = await supabase.auth.getSession();
+        if (session.session?.user.id !== profile.id) {
+          throw new Error('Cần đăng nhập Supabase bằng tài khoản thầu phụ để gửi ảnh.');
+        }
+        const bucket = process.env.NEXT_PUBLIC_SITE_REPORTS_BUCKET;
+        if (!bucket) throw new Error('Chưa cấu hình kho ảnh công trình.');
+        const objectKey = [profile.id, selectedProjectId, crypto.randomUUID()].join('/');
+        const { error: uploadError } = await supabase.storage.from(bucket).upload(objectKey, imageFile);
+        if (uploadError) throw uploadError;
         const { error } = await supabase
           .from('site_reports')
           .insert([
             {
               project_id: selectedProjectId,
               subcontractor_id: profile.id,
-              image_url: 'https://example.com/site_report_progress.jpg', // Mock S3 upload url
+              image_url: 'storage://' + objectKey,
               gps_latitude: Number(gps.lat),
               gps_longitude: Number(gps.lng),
               qc_status: 'pending',
               qc_notes: reportText
             }
           ]);
-        if (error) throw error;
+        if (error) {
+          // Only clean up the new object from this failed submission.
+          await supabase.storage.from(bucket).remove([objectKey]);
+          throw error;
+        }
         setReportSuccess('Đã gửi nhật ký tiến độ ngày thành công lên LIVE DB!');
       } else {
         setReportSuccess('Đã gửi nhật ký tiến độ ngày thành công (Mô phỏng Sandbox)!');
       }
       setReportText('');
+      e.target.reset();
       setGps(null);
       setImageFile(null);
     } catch (err) {
@@ -303,7 +277,7 @@ export default function SubcontractorDashboard() {
     }
   };
 
-  if (!profile) return null;
+  const material = bomItems.find(item => item.sku === selectedSku);
 
   return (
     <div className="min-h-screen text-slate-800 flex flex-col items-center bg-[#faf8f5]">
@@ -328,17 +302,33 @@ export default function SubcontractorDashboard() {
           
           {/* Project selector */}
           <div className="flex items-center space-x-2">
-            <span className="text-xs text-slate-500">Chọn căn hộ:</span>
+            <span className="text-xs text-slate-500">Dự án:</span>
             <select
               value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="bg-[#faf8f5] border border-[#ebdcb9] text-xs text-[#c49a62] px-2 py-1 rounded focus:outline-none focus:border-[#c49a62] font-bold"
+              onChange={e => {
+                setSelectedProjectId(e.target.value);
+                setBomItems(isLive ? [] : MOCK_BOM);
+                setSelectedSku(isLive ? '' : MOCK_BOM[0].sku);
+                setRequestQty(1);
+                setOverBudget(false);
+                setGps(null);
+                setReportText('');
+                setImageFile(null);
+                setEvidenceUrl('');
+                setReportSuccess('');
+                setQrToken('');
+                setQrDetails(null);
+              }}
+              aria-label="Chọn dự án" className="w-full min-w-0 flex-1 bg-[#faf8f5] border border-[#ebdcb9] text-xs text-stone-800 px-2 py-3 rounded focus:outline-none focus:border-[#c49a62] font-bold"
             >
               {projects.map(p => (
-                <option key={p.id} value={p.id}>{p.project_code} ({p.vinhomes_floor_căn})</option>
+                <option key={p.id} value={p.id}>{p.project_code}</option>
               ))}
             </select>
           </div>
+          <p className="text-xs text-slate-600" aria-live="polite">
+            {projects.find(row => row.id === selectedProjectId)?.vinhomes_floor_căn || 'Chưa chọn căn hộ'}
+          </p>
         </div>
 
         {/* Navigation Tabs */}
@@ -385,10 +375,13 @@ export default function SubcontractorDashboard() {
                   >
                     {bomItems.map(b => (
                       <option key={b.sku} value={b.sku}>
-                        {b.item_name} (Còn: {b.remaining} {b.unit})
+                        {b.item_name}
                       </option>
                     ))}
                   </select>
+                  <p aria-live="polite" className="mt-2 text-xs text-slate-600">
+                    {material ? `${material.sku} · Còn ${material.remaining} ${material.unit}` : 'Chưa có vật tư'}
+                  </p>
                 </div>
 
                 {/* Quantity */}
@@ -511,7 +504,7 @@ export default function SubcontractorDashboard() {
                       <div className="font-semibold text-emerald-600 flex items-center space-x-1">
                         <span>●</span> <span>Đã khoá GPS thành công</span>
                       </div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">Lat: {gps.lat} | Lng: {gps.lng}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">{gps.sample && 'Mô phỏng · '}Lat: {gps.lat} | Lng: {gps.lng}</div>
                     </div>
                     <span className="text-[10px] bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 px-2 py-0.5 rounded font-medium">
                       Sai số {gps.accuracy}m
@@ -533,7 +526,7 @@ export default function SubcontractorDashboard() {
                     <input 
                       type="file" 
                       accept="image/*" 
-                      capture="camera"
+                      key={selectedProjectId} capture="environment"
                       required
                       onChange={(e) => setImageFile(e.target.files[0] || null)}
                       className="hidden" 
@@ -541,7 +534,7 @@ export default function SubcontractorDashboard() {
                   </label>
                 </div>
                 {imageFile && (
-                  <div className="text-xs text-emerald-600 font-medium mt-2 flex items-center space-x-1.5">
+                  <div className="text-xs wrap-anywhere text-emerald-600 font-medium mt-2 flex items-center space-x-1.5">
                     <span>✓</span> <span>Đã chọn ảnh: {imageFile.name} ({(imageFile.size / 1024 / 1024).toFixed(2)} MB)</span>
                   </div>
                 )}

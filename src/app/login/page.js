@@ -30,19 +30,7 @@ export default function LoginPage() {
   const [regPhone, setRegPhone] = useState('');
   const [regApartment, setRegApartment] = useState(''); // Vin apartment code
 
-  // Check if already logged in and redirect
-  useEffect(() => {
-    const checkSession = async () => {
-      const localProfile = localStorage.getItem('qihome_user_profile');
-      if (localProfile) {
-        const user = JSON.parse(localProfile);
-        redirectUser(user.role);
-      }
-    };
-    checkSession();
-  }, []);
-
-  const redirectUser = (role) => {
+  const redirectUser = React.useCallback((role) => {
     switch (role) {
       case 'admin':
         router.push('/dashboard/admin');
@@ -68,7 +56,21 @@ export default function LoginPage() {
       default:
         router.push('/');
     }
-  };
+  }, [router]);
+
+  // Check if already logged in and redirect
+  useEffect(() => {
+    const checkSession = async () => {
+      const localProfile = localStorage.getItem('qihome_user_profile');
+      if (localProfile) {
+        const user = JSON.parse(localProfile);
+        redirectUser(user.role);
+      }
+    };
+    checkSession();
+  }, [redirectUser]);
+
+
 
   // OTP flow handler
   const handleSendOtp = async (e) => {
@@ -364,13 +366,13 @@ export default function LoginPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-[10px]">
+          <div className="grid grid-cols-1 min-[375px]:grid-cols-2 gap-2 text-[10px]">
             {SANDBOX_PROFILES.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => handleSandboxLogin(p)}
-                className="text-left bg-[#faf8f5] hover:bg-slate-100 border border-[#ebdcb9] hover:border-[#c49a62]/40 rounded-xl p-2.5 transition flex flex-col justify-between"
+                className="min-w-0 wrap-anywhere text-left bg-[#faf8f5] hover:bg-slate-100 border border-[#ebdcb9] hover:border-[#c49a62]/40 rounded-xl p-2.5 transition flex flex-col justify-between"
               >
                 <span className="font-bold text-slate-800">{p.name}</span>
                 <span className="text-[8px] font-semibold text-[#c49a62] uppercase tracking-wider mt-1">{p.role}</span>

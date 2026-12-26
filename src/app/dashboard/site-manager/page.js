@@ -2,18 +2,35 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { useDashboardProfile } from '@/components/useBrowserRecord';
+import { isSupabaseLive } from '@/lib/dbService';
+import SiteReportImage from '@/components/SiteReportImage';
 import { supabase } from '@/lib/supabase';
 
+const MOCK_PROJECTS = [
+  { id: 'b0000000-0000-0000-0000-000000000002', project_code: 'PRJ-HAUNGHIA-102', vinhomes_floor_căn: 'Tầng 08 - Căn 08A1' },
+  { id: 'b0000000-0000-0000-0000-000000000003', project_code: 'PRJ-HAUNGHIA-103', vinhomes_floor_căn: 'Tầng 15 - Căn 1502' }
+];
+
+const MOCK_REPORTS = [
+  { id: 'rep-1', project_id: 'b0000000-0000-0000-0000-000000000003', subcontractor: { full_name: 'Thầu Phụ Hùng Vương' }, image_url: '/images/oppein/hero-kitchens.webp', qc_notes: 'Ảnh minh họa tủ bếp' }
+];
+
 export default function SiteManagerDashboard() {
+  const profile = useDashboardProfile('site_manager');
+  return profile && <Workspace key={profile.id} profile={profile} />;
+}
+
+function Workspace({ profile }) {
   const router = useRouter();
-  const [profile, setProfile] = useState(null);
-  const [isLive, setIsLive] = useState(false);
+
+  const isLive = isSupabaseLive();
   
   // App states
-  const [projects, setProjects] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [pendingReports, setPendingReports] = useState([]);
-  const [selectedReportId, setSelectedReportId] = useState('');
+  const [projects, setProjects] = useState(isLive ? [] : MOCK_PROJECTS);
+  const [selectedProjectId, setSelectedProjectId] = useState(isLive ? '' : MOCK_PROJECTS[1].id);
+  const [pendingReports, setPendingReports] = useState(isLive ? [] : MOCK_REPORTS);
+  const [selectedReportId, setSelectedReportId] = useState(isLive ? '' : MOCK_REPORTS[0].id);
   
   const [qcStatus, setQcStatus] = useState('passed');
   const [qcNotes, setQcNotes] = useState('');
@@ -33,112 +50,42 @@ export default function SiteManagerDashboard() {
 
   // Canvas Signature state
   const canvasRef = useRef(null);
-  const [isDrawing, setIsDrawing] = useState(false);
+  const drawing = useRef(false);
 
   // Fallback mock projects for sandbox
-  const MOCK_PROJECTS = [
-    { id: 'p0000000-0000-0000-0000-000000000002', project_code: 'PRJ-HAUNGHIA-102', vinhomes_floor_căn: 'Tầng 08 - Căn 08A1' },
-    { id: 'p0000000-0000-0000-0000-000000000003', project_code: 'PRJ-HAUNGHIA-103', vinhomes_floor_căn: 'Tầng 15 - Căn 1502' }
-  ];
-
-  const MOCK_REPORTS = [
-    { id: 'rep-1', project_id: 'p0000000-0000-0000-0000-000000000003', subcontractor: { full_name: 'Thầu Phụ Hùng Vương' }, image_url: 'https://example.com/report1.jpg', qc_notes: 'Lắp khung trần thạch cao' }
-  ];
-
   useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (!stored) {
-      router.push('/login');
-      return;
-    }
-    const user = JSON.parse(stored);
-    if (user.role !== 'site_manager' && user.role !== 'admin') {
-      router.push('/');
-      return;
-    }
-    setProfile(user);
-    checkConnection(user);
-    initCanvas();
-  }, [router]);
-
-  useEffect(() => {
-    if (canvasRef.current) {
-      initCanvas();
-    }
-  }, [canvasRef]);
-
-  const checkConnection = async (user) => {
-    const isConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && 
-                         !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('your-project-id');
-    setIsLive(isConfigured);
-    
-    if (isConfigured) {
-      await loadProjects(user.id);
-    } else {
-      setProjects(MOCK_PROJECTS);
-      setSelectedProjectId(MOCK_PROJECTS[0].id);
-      setPendingReports(MOCK_REPORTS);
-      if (MOCK_REPORTS.length > 0) setSelectedReportId(MOCK_REPORTS[0].id);
-    }
-  };
-
-  // Load site manager projects
-  const loadProjects = async (userId) => {
-    try {
-      const { data, error } = await supabase
-        .from('projects')
-        .select('id, project_code, vinhomes_floor_căn')
-        .eq('site_manager_id', userId);
-      
-      if (error) throw error;
-      if (data && data.length > 0) {
+    if (!isLive) return;
+    let active = true;
+    supabase.from('projects').select('id, project_code, vinhomes_floor_căn')
+      .eq('site_manager_id', profile.id).then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          console.error('Không tải được dự án', error.message);
+          return;
+        }
         setProjects(data);
-        setSelectedProjectId(data[0].id);
-      } else {
-        setProjects(MOCK_PROJECTS);
-        setSelectedProjectId(MOCK_PROJECTS[0].id);
-      }
-    } catch (err) {
-      console.error('Error loading SM projects:', err);
-      setProjects(MOCK_PROJECTS);
-      setSelectedProjectId(MOCK_PROJECTS[0].id);
-    }
-  };
+        setSelectedProjectId(data[0]?.id || '');
+      });
+    return () => { active = false; };
+  }, [profile.id, isLive]);
 
-  // Load pending reports for selected project
+  const [revision, refreshReports] = React.useReducer(n => n + 1, 0);
   useEffect(() => {
     if (!selectedProjectId || !isLive) return;
-    loadPendingReports(selectedProjectId);
-  }, [selectedProjectId, isLive]);
-
-  const loadPendingReports = async (projId) => {
-    try {
-      const { data, error } = await supabase
-        .from('site_reports')
-        .select(`
-          id,
-          project_id,
-          image_url,
-          qc_status,
-          qc_notes,
-          subcontractor:subcontractor_id(full_name)
-        `)
-        .eq('project_id', projId)
-        .eq('qc_status', 'pending');
-
-      if (error) throw error;
-      setPendingReports(data || []);
-      if (data && data.length > 0) {
-        setSelectedReportId(data[0].id);
-      } else {
-        setSelectedReportId('');
-      }
-    } catch (err) {
-      console.error('Error loading reports:', err);
-      setPendingReports(MOCK_REPORTS);
-      setSelectedReportId(MOCK_REPORTS[0].id);
-    }
-  };
+    const controller = new AbortController();
+    supabase.from('site_reports')
+      .select('id,project_id,image_url,qc_status,qc_notes,subcontractor:subcontractor_id(full_name)')
+      .eq('project_id', selectedProjectId)
+      .eq('qc_status', 'pending')
+      .abortSignal(controller.signal)
+      .then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        if (error) console.error('Không tải được báo cáo', error.message);
+        setPendingReports(data || []);
+        setSelectedReportId(data?.[0]?.id || '');
+      });
+    return () => controller.abort();
+  }, [isLive, selectedProjectId, revision]);
 
   // Canvas drawing initializer
   const initCanvas = () => {
@@ -152,14 +99,19 @@ export default function SiteManagerDashboard() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   };
 
+  useEffect(() => {
+    initCanvas();
+  }, [selectedProjectId, selectedReportId]);
+
   // Drawing operations
   const startDrawing = (e) => {
-    setIsDrawing(true);
+    drawing.current = true;
+    canvasRef.current.getContext('2d').beginPath();
     draw(e);
   };
 
   const endDrawing = () => {
-    setIsDrawing(false);
+    drawing.current = false;
     const canvas = canvasRef.current;
     if (canvas) {
       const ctx = canvas.getContext('2d');
@@ -168,13 +120,14 @@ export default function SiteManagerDashboard() {
   };
 
   const draw = (e) => {
-    if (!isDrawing) return;
+    if (!drawing.current) return;
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
     
     const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX || (e.touches && e.touches[0].clientX)) - rect.left;
-    const y = (e.clientY || (e.touches && e.touches[0].clientY)) - rect.top;
+    const point = e.touches?.[0] || e;
+    const x = (point.clientX - rect.left) * canvas.width / rect.width;
+    const y = (point.clientY - rect.top) * canvas.height / rect.height;
 
     ctx.lineTo(x, y);
     ctx.stroke();
@@ -184,6 +137,13 @@ export default function SiteManagerDashboard() {
 
   const clearSignature = () => {
     initCanvas();
+  };
+
+  const resetInspection = () => {
+    setChecklist(prev => Object.fromEntries(Object.keys(prev).map(key => [key, false])));
+    setQcNotes('');
+    setQcStatus('passed');
+    setSuccess('');
   };
 
   const handleCheckToggle = (key) => {
@@ -203,6 +163,7 @@ export default function SiteManagerDashboard() {
       }
     }
 
+    if (!report) return;
     setSubmitting(true);
 
     try {
@@ -244,7 +205,8 @@ export default function SiteManagerDashboard() {
           ]);
 
         setSuccess(`Đã ký nghiệm thu và cập nhật trạng thái dự án ${projectCode} thành công trên LIVE DB!`);
-        await loadPendingReports(selectedProjectId);
+        setSelectedReportId('');
+        refreshReports();
       } else {
         // Mock Sandbox Fallback
         setSuccess(`Đã ký nghiệm thu và cập nhật trạng thái dự án ${projectCode} thành công (Mô phỏng Sandbox)!`);
@@ -270,8 +232,8 @@ export default function SiteManagerDashboard() {
     }
   };
 
-  if (!profile) return null;
-
+  const reports = pendingReports.filter(row => row.project_id === selectedProjectId);
+  const report = reports.find(row => row.id === selectedReportId);
   return (
     <div className="min-h-screen text-slate-800 flex flex-col items-center bg-[#faf8f5]">
       {/* Navbar Header matching style */}
@@ -287,7 +249,7 @@ export default function SiteManagerDashboard() {
 
       <div className="w-full max-w-lg p-4 space-y-6">
         {/* User context card */}
-        <div className="bg-white border border-[#ebdcb9] rounded-2xl p-4 flex justify-between items-center shadow-sm">
+        <div className="bg-white border border-[#ebdcb9] rounded-2xl p-4 grid gap-3 shadow-sm">
           <div>
             <div className="text-[10px] uppercase font-bold text-slate-500">Giám sát phụ trách</div>
             <div className="text-sm font-bold text-slate-900 mt-1">{profile.name}</div>
@@ -297,14 +259,24 @@ export default function SiteManagerDashboard() {
             <span className="text-xs text-slate-500">Dự án:</span>
             <select
               value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="bg-[#faf8f5] border border-[#ebdcb9] text-xs text-[#c49a62] px-2 py-1 rounded focus:outline-none font-bold"
+              onChange={e => {
+                const id = e.target.value;
+                setSelectedProjectId(id);
+                const rows = isLive ? [] : pendingReports.filter(row => row.project_id === id);
+                setSelectedReportId(rows[0]?.id || '');
+                if (isLive) setPendingReports([]);
+                resetInspection();
+              }}
+              aria-label="Chọn dự án" className="w-full min-w-0 flex-1 bg-[#faf8f5] border border-[#ebdcb9] text-xs text-stone-800 px-2 py-3 rounded focus:outline-none font-bold"
             >
               {projects.map(p => (
-                <option key={p.id} value={p.id}>{p.project_code} ({p.vinhomes_floor_căn})</option>
+                <option key={p.id} value={p.id}>{p.project_code}</option>
               ))}
             </select>
           </div>
+          <p className="text-xs text-slate-600" aria-live="polite">
+            {projects.find(row => row.id === selectedProjectId)?.vinhomes_floor_căn || 'Chưa chọn căn hộ'}
+          </p>
         </div>
 
         {/* Success Alert */}
@@ -316,16 +288,16 @@ export default function SiteManagerDashboard() {
 
         {/* Digital Checklist Form */}
         <form onSubmit={handleSubmitQC} className="bg-white border border-[#ebdcb9] rounded-2xl p-5 space-y-6 shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap gap-2 items-center justify-between border-b border-slate-100 pb-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">Cổng Nghiệm thu QA/QC</h3>
             
-            {pendingReports.length > 0 && (
+            {reports.length > 0 && (
               <select
                 value={selectedReportId}
-                onChange={(e) => setSelectedReportId(e.target.value)}
-                className="bg-[#faf8f5] border border-[#ebdcb9] rounded px-2 py-1 text-[10px] text-slate-700 focus:outline-none"
+                onChange={e => { setSelectedReportId(e.target.value); resetInspection(); }}
+                className="max-w-full bg-[#faf8f5] border border-[#ebdcb9] rounded px-2 py-1 text-[10px] text-slate-700 focus:outline-none"
               >
-                {pendingReports.map(rep => (
+                {reports.map(rep => (
                   <option key={rep.id} value={rep.id}>
                     Ảnh báo cáo từ: {rep.subcontractor?.full_name || 'Thợ phụ'}
                   </option>
@@ -335,16 +307,11 @@ export default function SiteManagerDashboard() {
           </div>
 
           {/* Pending Report Image View */}
-          {pendingReports.length > 0 && (
+          {reports.length > 0 && (
             <div className="space-y-2">
-              <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Ảnh Nhật ký báo cáo chờ duyệt</label>
+              <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">{isLive ? 'Ảnh báo cáo chờ duyệt' : 'Ảnh minh họa · Báo cáo mẫu'}</label>
               <div className="relative rounded-xl overflow-hidden border border-[#ebdcb9] aspect-video bg-[#faf8f5]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={pendingReports.find(r => r.id === selectedReportId)?.image_url || '/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg'}
-                  alt="Inspection Target"
-                  className="w-full h-full object-cover"
-                />
+                <SiteReportImage source={report?.image_url} alt="Ảnh báo cáo thi công" />
               </div>
             </div>
           )}
@@ -499,10 +466,10 @@ export default function SiteManagerDashboard() {
 
           <button
             type="submit"
-            disabled={submitting || (isLive && !selectedReportId)}
+            disabled={submitting || (!report)}
             className="w-full bg-[#c49a62] hover:bg-[#b08752] disabled:opacity-50 text-white font-bold py-3 rounded-xl transition text-center text-xs shadow-sm"
           >
-            {submitting ? 'Đang gửi quyết định...' : isLive && !selectedReportId ? 'Không có báo cáo nào cần duyệt' : '✓ Xác nhận & Đóng gói Biên Bản QC'}
+            {submitting ? 'Đang gửi quyết định...' : !report ? 'Không có báo cáo nào cần duyệt' : '✓ Xác nhận & Đóng gói Biên Bản QC'}
           </button>
         </form>
       </div>

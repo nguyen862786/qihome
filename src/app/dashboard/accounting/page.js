@@ -2,17 +2,64 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useDashboardProfile } from '@/components/useBrowserRecord';
+import { isSupabaseLive } from '@/lib/dbService';
 import { supabase } from '@/lib/supabase';
 
+const MOCK_LEDGER = [
+  { id: 'tx-1', type: 'in', category: 'Vin 6%', project: 'PRJ-HAUNGHIA-104', title: 'Quyết toán 6% tài trợ đợt cuối', amount: 48000000, status: 'completed', date: 'Hôm qua' },
+  { id: 'tx-2', type: 'in', category: 'Tín chấp TCB', project: 'PRJ-HAUNGHIA-103', title: 'Ngân hàng giải ngân đợt 2', amount: 180000000, status: 'completed', date: '2 ngày trước' },
+  { id: 'tx-3', type: 'out', category: 'Thầu phụ', project: 'PRJ-HAUNGHIA-103', title: 'Thanh toán công lắp thô (Hùng Vương)', amount: 25000000, status: 'pending_approval', date: '3 ngày trước' },
+  { id: 'tx-4', type: 'out', category: 'Nhà cung cấp', project: 'PRJ-HAUNGHIA-102', title: 'Thanh toán mua gỗ An Cường đợt 1', amount: 63000000, status: 'pending_approval', date: 'Vừa xong' },
+  { id: 'tx-5', type: 'in', category: 'Khách cọc', project: 'PRJ-HAUNGHIA-101', title: 'Khách hàng Phan Văn Trị đặt cọc 30%', amount: 105000000, status: 'completed', date: 'Hôm nay' }
+];
+
+const DEFAULT_SHARED_COMMISSIONS = [
+  { id: 'COM-2026-001', projectCode: 'PRJ-HAUNGHIA-101', clientName: 'Phan Văn Trị', gross: 7000000, status: 'paid', date: '10/07/2026', expectedDate: '10/07/2026' },
+  { id: 'COM-2026-002', projectCode: 'PRJ-HAUNGHIA-102', clientName: 'Hoàng Thị Hoa', gross: 9000000, status: 'approved', date: '---', expectedDate: '18/07/2026' },
+  { id: 'COM-2026-003', projectCode: 'PRJ-GRANDPARK-201', clientName: 'Nguyễn Thị Bình', gross: 12000000, status: 'pending', date: '---', expectedDate: '' }
+];
+
+const calculateSummary = (ledgerList) => {
+  let totalIn = 0;
+  let vinSubsidy = 0;
+  let bankDisbursed = 0;
+  let payoutProposal = 0;
+
+  ledgerList.forEach(tx => {
+    if (tx.type === 'in') {
+      totalIn += tx.amount;
+      if (tx.category === 'Vin 6%') vinSubsidy += tx.amount;
+      if (tx.category === 'Tín chấp TCB') bankDisbursed += tx.amount;
+    } else {
+      if (tx.status === 'pending_approval') {
+        payoutProposal += tx.amount;
+      }
+    }
+  });
+
+  return {
+    totalIn,
+    vinSubsidy,
+    bankDisbursed,
+    payoutProposal
+  };
+};
+
 export default function AccountingDashboard() {
+  const profile = useDashboardProfile('accounting');
+  return profile && <Workspace key={profile.id} profile={profile} />;
+}
+
+function Workspace({ profile }) {
   const router = useRouter();
-  const [profile, setProfile] = useState(null);
-  const [isLive, setIsLive] = useState(false);
+
+  const isLive = isSupabaseLive();
   const [activeTab, setActiveTab] = useState('ledger'); // 'ledger' | 'sign_payout' | 'sales_commissions'
   
   // Financial ledger states
-  const [ledger, setLedger] = useState([]);
-  const [summary, setSummary] = useState({
+  const [ledger, setLedger] = useState(isLive ? [] : MOCK_LEDGER);
+  const [summary, setSummary] = useState(!isLive ? calculateSummary(MOCK_LEDGER) : {
     totalIn: 0,
     vinSubsidy: 0,
     bankDisbursed: 0,
@@ -23,63 +70,14 @@ export default function AccountingDashboard() {
   const [success, setSuccess] = useState('');
 
   // Shared commissions list for Backoffice approval flow
-  const [sharedComms, setSharedComms] = useState([]);
+  const [sharedComms, setSharedComms] = useState(() => {
+    const saved = localStorage.getItem('qihome_shared_commissions');
+    return saved ? JSON.parse(saved) : DEFAULT_SHARED_COMMISSIONS;
+  });
   const [expectedDates, setExpectedDates] = useState({});
 
   // Fallback static ledger data
-  const MOCK_LEDGER = [
-    { id: 'tx-1', type: 'in', category: 'Vin 6%', project: 'PRJ-HAUNGHIA-104', title: 'Quyết toán 6% tài trợ đợt cuối', amount: 48000000, status: 'completed', date: 'Hôm qua' },
-    { id: 'tx-2', type: 'in', category: 'Tín chấp TCB', project: 'PRJ-HAUNGHIA-103', title: 'Ngân hàng giải ngân đợt 2', amount: 180000000, status: 'completed', date: '2 ngày trước' },
-    { id: 'tx-3', type: 'out', category: 'Thầu phụ', project: 'PRJ-HAUNGHIA-103', title: 'Thanh toán công lắp thô (Hùng Vương)', amount: 25000000, status: 'pending_approval', date: '3 ngày trước' },
-    { id: 'tx-4', type: 'out', category: 'Nhà cung cấp', project: 'PRJ-HAUNGHIA-102', title: 'Thanh toán mua gỗ An Cường đợt 1', amount: 63000000, status: 'pending_approval', date: 'Vừa xong' },
-    { id: 'tx-5', type: 'in', category: 'Khách cọc', project: 'PRJ-HAUNGHIA-101', title: 'Khách hàng Phan Văn Trị đặt cọc 30%', amount: 105000000, status: 'completed', date: 'Hôm nay' }
-  ];
-
-  const DEFAULT_SHARED_COMMISSIONS = [
-    { id: 'COM-2026-001', projectCode: 'PRJ-HAUNGHIA-101', clientName: 'Phan Văn Trị', gross: 7000000, status: 'paid', date: '10/07/2026', expectedDate: '10/07/2026' },
-    { id: 'COM-2026-002', projectCode: 'PRJ-HAUNGHIA-102', clientName: 'Hoàng Thị Hoa', gross: 9000000, status: 'approved', date: '---', expectedDate: '18/07/2026' },
-    { id: 'COM-2026-003', projectCode: 'PRJ-GRANDPARK-201', clientName: 'Nguyễn Thị Bình', gross: 12000000, status: 'pending', date: '---', expectedDate: '' }
-  ];
-
-  useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (!stored) {
-      router.push('/login');
-      return;
-    }
-    const user = JSON.parse(stored);
-    if (user.role !== 'accounting' && user.role !== 'admin') {
-      router.push('/');
-      return;
-    }
-    setProfile(user);
-    checkConnection();
-  }, [router]);
-
-  const checkConnection = async () => {
-    const isConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && 
-                         !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('your-project-id');
-    setIsLive(isConfigured);
-    
-    // Load shared commissions from localStorage
-    let storedComms = localStorage.getItem('qihome_shared_commissions');
-    if (!storedComms) {
-      localStorage.setItem('qihome_shared_commissions', JSON.stringify(DEFAULT_SHARED_COMMISSIONS));
-      storedComms = JSON.stringify(DEFAULT_SHARED_COMMISSIONS);
-    }
-    const parsedComms = JSON.parse(storedComms);
-    setSharedComms(parsedComms);
-
-    if (isConfigured) {
-      await loadLiveLedger();
-    } else {
-      setLedger(MOCK_LEDGER);
-      calculateSummary(MOCK_LEDGER);
-    }
-  };
-
-  // Load real financial data from Supabase
-  const loadLiveLedger = async () => {
+  const loadLiveLedger = React.useCallback(async () => {
     try {
       // 1. Fetch all projects to calculate revenue inflow & Vin subsidy
       const { data: projects, error: pError } = await supabase
@@ -188,46 +186,29 @@ export default function AccountingDashboard() {
         });
       }
 
-      setLedger(dynamicLedger);
-      setSummary({
-        totalIn,
-        vinSubsidy,
-        bankDisbursed,
-        payoutProposal
-      });
-
+      return { ledger: dynamicLedger, summary: { totalIn, vinSubsidy, bankDisbursed, payoutProposal } };
     } catch (err) {
       console.error('Error loading live accounting details:', err);
-      setLedger(MOCK_LEDGER);
-      calculateSummary(MOCK_LEDGER);
+      return null;
     }
-  };
+  }, []);
 
-  const calculateSummary = (ledgerList) => {
-    let totalIn = 0;
-    let vinSubsidy = 0;
-    let bankDisbursed = 0;
-    let payoutProposal = 0;
-
-    ledgerList.forEach(tx => {
-      if (tx.type === 'in') {
-        totalIn += tx.amount;
-        if (tx.category === 'Vin 6%') vinSubsidy += tx.amount;
-        if (tx.category === 'Tín chấp TCB') bankDisbursed += tx.amount;
-      } else {
-        if (tx.status === 'pending_approval') {
-          payoutProposal += tx.amount;
-        }
-      }
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
+  const [loadError, setLoadError] = useState(false);
+  useEffect(() => {
+    if (!isLive) return;
+    let active = true;
+    loadLiveLedger().then(data => {
+      if (!active) return;
+      setLoadError(!data);
+      if (!data) return;
+      setLedger(data.ledger);
+      setSummary(data.summary);
     });
+    return () => { active = false; };
+  }, [isLive, loadLiveLedger, revision]);
 
-    setSummary({
-      totalIn,
-      vinSubsidy,
-      bankDisbursed,
-      payoutProposal
-    });
-  };
+
 
   // Submit weekly payout proposal to DB
   const handleCreatePayoutProposal = async () => {
@@ -256,7 +237,7 @@ export default function AccountingDashboard() {
           ]);
 
         setSuccess('Đã lập đề xuất Lệnh chi tuần tập trung và gửi lên LIVE DB thành công!');
-        await loadLiveLedger();
+        refresh();
       } else {
         // Local simulation fallback
         setSuccess('Đã gửi Đề xuất Lệnh chi tuần tập trung sang cho Chủ tịch phê duyệt thành công (Mô phỏng Sandbox)!');
@@ -299,7 +280,7 @@ export default function AccountingDashboard() {
         
         if (error) throw error;
         alert('📅 Đã xác nhận lịch chi và đồng bộ sang Cổng Sales CTV!');
-        await loadLiveLedger();
+        refresh();
       } else {
         // Local simulation update
         const updated = sharedComms.map(item => {
@@ -333,7 +314,7 @@ export default function AccountingDashboard() {
         
         if (error) throw error;
         alert('💸 Đã chuyển khoản và đổi trạng thái sang ĐÃ THANH TOÁN!');
-        await loadLiveLedger();
+        refresh();
       } else {
         const updated = sharedComms.map(item => {
           if (item.id === id) {
@@ -362,7 +343,7 @@ export default function AccountingDashboard() {
   return (
     <div className="min-h-screen text-slate-800 flex flex-col md:flex-row relative overflow-hidden bg-[#faf8f5]">
       {/* LEFT SIDEBAR PANEL (Matching the Admin/Chairman design) */}
-      <aside className="w-full md:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
+      <aside className="w-full md:w-52 lg:w-64 shrink-0 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
         {/* Brand Header Logo */}
         <div className="p-6 border-b border-[#262832] flex items-center space-x-3">
           <span className="font-bold text-2xl tracking-wider text-[#c49a62] bg-[#c49a62]/10 border border-[#c49a62]/20 px-2 py-0.5 rounded-xl">Qi</span>
@@ -442,8 +423,8 @@ export default function AccountingDashboard() {
       </aside>
 
       {/* RIGHT CONTENT AREA */}
-      <div className="flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
-        <header className="h-16 border-b border-[#ebdcb9] bg-white px-8 flex justify-between items-center sticky top-0 z-20">
+      <div className="min-w-0 flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
+        <header className="min-h-16 py-2 border-b border-[#ebdcb9] bg-white px-4 lg:px-8 flex flex-wrap gap-2 justify-between items-center sticky top-0 z-20">
           <div className="flex items-center space-x-3">
             <h1 className="font-bold text-sm text-slate-800">Sổ Cái & Giải Ngân Kế Toán</h1>
           </div>
@@ -455,7 +436,8 @@ export default function AccountingDashboard() {
           </div>
         </header>
 
-        <main className="p-8 space-y-6 flex-1">
+        <main className="p-4 lg:p-8 space-y-6 flex-1">
+          {loadError && <p role="alert">Không tải được sổ giao dịch. Vui lòng tải lại trang.</p>}
           {success && (
             <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 text-xs p-3.5 rounded-xl">
               {success}
@@ -463,7 +445,7 @@ export default function AccountingDashboard() {
           )}
 
           {/* Financial KPI Row */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
             <div className="bg-white border border-[#ebdcb9] rounded-2xl p-5 shadow-sm">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tổng thu luỹ kế</div>
               <div className="text-xl font-black mt-2 text-[#c49a62]">{summary.totalIn.toLocaleString('vi-VN')}đ</div>
@@ -502,9 +484,9 @@ export default function AccountingDashboard() {
                       </div>
                     ) : (
                       ledger.map((tx) => (
-                        <div key={tx.id} className="pt-4 first:pt-0 flex items-center justify-between">
+                        <div key={tx.id} className="pt-4 first:pt-0 flex flex-wrap gap-2 items-center justify-between">
                           <div>
-                            <div className="flex items-center space-x-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className={`text-[9px] font-bold px-2 py-0.5 rounded ${
                                 tx.type === 'in' ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20' : 'bg-red-500/10 text-red-600 border border-red-500/20'
                               }`}>

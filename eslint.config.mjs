@@ -7,6 +7,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // Bundled third-party design examples, outside the application.
+    ".claude/skills/**/assets/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

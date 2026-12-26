@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useBrowserRecord } from '@/components/useBrowserRecord';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -33,6 +34,12 @@ const APARTMENT_TYPES = [
 ];
 
 export default function AIStudio() {
+  const profile = useBrowserRecord();
+  if (profile === undefined) return null;
+  return <Studio key={profile?.id || 'guest'} profile={profile} />;
+}
+
+function Studio({ profile }) {
   const router = useRouter();
 
   const [selectedBlock, setSelectedBlock] = useState(PROJECT_SCOPES[0].name);
@@ -52,8 +59,11 @@ export default function AIStudio() {
     'OPP-ACC-SMT-01': 1,
   });
 
-  const [profile, setProfile] = useState(null);
-  const [credits, setCredits] = useState(3);
+  const creditKey = profile ? `qihome_credits_${profile.phone || profile.id}` : 'qihome_guest_credits';
+  const [credits, setCredits] = useState(() => {
+    const initial = !profile ? 2 : profile.is_vinhomes_resident || profile.role === 'architect_partner' ? 15 : 5;
+    return Number(localStorage.getItem(creditKey) ?? initial);
+  });
   const [generating, setGenerating] = useState(false);
   const [genLogs, setGenLogs] = useState([]);
   const [renderResult, setRenderResult] = useState(null);
@@ -61,22 +71,7 @@ export default function AIStudio() {
   const [showRegModal, setShowRegModal] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (stored) {
-      const user = JSON.parse(stored);
-      setProfile(user);
-      const key = `qihome_credits_${user.phone || user.id}`;
-      const saved = localStorage.getItem(key);
-      const initial = user.is_vinhomes_resident || user.role === 'architect_partner' ? 15 : 5;
-      setCredits(saved === null ? initial : Number(saved));
-      if (saved === null) localStorage.setItem(key, String(initial));
-    } else {
-      const guest = localStorage.getItem('qihome_guest_credits');
-      setCredits(guest === null ? 2 : Number(guest));
-      if (guest === null) localStorage.setItem('qihome_guest_credits', '2');
-    }
-
-    dbFetchOppeinCatalog().then((items) => setCatalog(items));
+    dbFetchOppeinCatalog().then((items) => setCatalog(items.filter(item => item.is_active !== false && item.isActive !== false)));
   }, []);
 
   const toggleSkuSelection = (sku) => {
@@ -261,16 +256,16 @@ export default function AIStudio() {
   return (
     <div className="min-h-screen bg-[#faf8f5] text-slate-800 flex flex-col">
       <nav className="border-b border-[#ebdcb9] bg-white sticky top-0 z-30 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2 flex flex-wrap gap-2 items-center justify-between">
           <div className="flex items-center space-x-3">
             <Link href="/" className="font-bold text-2xl text-[#c49a62] bg-[#c49a62]/10 border border-[#ebdcb9] px-3 py-1 rounded-xl">
               Qi
             </Link>
             <div>
               <span className="font-extrabold text-sm sm:text-base text-slate-900 block">
-                AI Studio × Thư Viện 3D OPPEIN
+                AI Studio <span className="hidden sm:inline">× Thư viện 3D OPPEIN</span>
               </span>
-              <span className="text-[10px] text-slate-400 font-semibold">
+              <span className="hidden lg:block text-[10px] text-slate-400 font-semibold">
                 Xuất kép Báo giá BOQ & Hồ sơ sản xuất BOM/CAD gửi thẳng nhà máy
               </span>
             </div>
@@ -278,16 +273,16 @@ export default function AIStudio() {
 
           <div className="flex items-center space-x-3">
             <span className="text-xs font-bold bg-[#faf8f5] border border-[#ebdcb9] px-3 py-1.5 rounded-xl">
-              Credit AI: <strong className="text-[#c49a62]">{credits}</strong>
+              Credit <strong className="text-[#c49a62]">{credits}</strong>
             </span>
             <button
               onClick={handleBuyCredits}
               className="bg-[#c49a62] hover:bg-[#b08752] text-white text-[10px] px-3 py-1.5 rounded-xl font-bold uppercase"
             >
-              + Nạp Credit
+              + Nạp
             </button>
-            <Link href="/" className="text-xs font-bold text-slate-500 hover:text-slate-900">
-              Storefront
+            <Link href="/" className="hidden sm:block text-xs font-bold text-slate-500 hover:text-slate-900">
+              Trang chủ
             </Link>
           </div>
         </div>

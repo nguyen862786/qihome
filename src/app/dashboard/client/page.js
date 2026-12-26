@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useBrowserRecord } from '@/components/useBrowserRecord';
 import Link from 'next/link';
+import SiteReportImage from '@/components/SiteReportImage';
 import { supabase } from '@/lib/supabase';
 import ContainerTrackingTimeline from '@/components/logistics/ContainerTrackingTimeline';
 import { dbFetchLogisticsByProject, isSupabaseLive } from '@/lib/dbService';
@@ -174,8 +175,8 @@ function ClientWorkspace({ initialProject }) {
                 id: r.id,
                 title: r.checklist_item || 'Báo cáo hiện trường',
                 date: new Date(r.created_at).toLocaleDateString('vi-VN'),
-                image: r.photo_url,
-                status: 'QC_PASSED',
+                image: r.image_url || r.photo_url,
+                status: r.qc_status === 'passed' ? 'QC_PASSED' : r.qc_status === 'failed' ? 'QC_FAILED' : 'QC_PENDING',
                 details: r.geo_coords ? `Địa chỉ tọa độ: ${r.geo_coords}` : 'Báo cáo tiến độ thợ thi công.'
               })));
             } else {
@@ -520,17 +521,16 @@ function ClientWorkspace({ initialProject }) {
                             <span className="text-[9px] font-mono text-slate-400">{rep.date}</span>
                             <h4 className="text-xs font-bold text-slate-900 mt-0.5">{rep.title}</h4>
                           </div>
-                          <span className="px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 text-[8px] font-bold rounded">
-                            {rep.status}
+                          <span className={`px-2 py-0.5 text-[9px] font-bold rounded ${rep.status === 'QC_PASSED' ? 'text-emerald-700' : 'text-amber-800'}`}>
+                            {rep.status === 'QC_PASSED' ? 'Đạt' : rep.status === 'QC_FAILED' ? 'Chưa đạt' : 'Chờ duyệt'}
                           </span>
                         </div>
 
                         <p className="text-xs text-slate-650 leading-relaxed">{rep.details}</p>
 
                         {/* Large site photos */}
-                        <div className="w-full max-w-md h-56 rounded-xl overflow-hidden border border-[#ebdcb9] shadow-sm">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          {rep.image ? <img src={rep.image} alt={rep.title} className="w-full h-full object-cover" /> : <span>Chưa có ảnh hiện trường</span>}
+                        <div className="relative w-full max-w-md h-56 rounded-xl overflow-hidden border border-[#ebdcb9] shadow-sm">
+                          <SiteReportImage source={rep.image} alt={rep.title} />
                         </div>
                       </div>
                     ))}
