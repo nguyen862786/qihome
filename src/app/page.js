@@ -210,7 +210,7 @@ function StorefrontContent() {
               </div>
             </div>
 
-            <div className="hidden lg:flex space-x-6 text-xs font-bold items-center">
+            <div className="hidden lg:flex space-x-6 text-[13px] font-semibold items-center">
               <Link href="#catalog" className="text-slate-600 hover:text-[#c49a62] transition">
                 Thư Viện OPPEIN 3D
               </Link>
@@ -268,14 +268,14 @@ function StorefrontContent() {
           <div className="space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">
-                  Danh Mục Sản Phẩm & Thư Viện 3D OPPEIN Chính Hãng (`oppein_catalog`)
+                <h2 className="text-xl font-bold text-slate-900">
+                  Danh Mục Sản Phẩm & Thư Viện 3D OPPEIN Chính Hãng
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-600 mt-1">
                   100% gia công trên thiết bị HOMAG Đức · Tiêu chuẩn Formaldehyde ≤ 9mg/100g · Bảo hành 5 năm
                 </p>
               </div>
-              <span className="text-xs text-slate-500 font-bold">Hiển thị: {filteredProducts.length} mã SKU</span>
+              <span className="text-xs text-slate-500 font-semibold">Hiển thị: {filteredProducts.length} mã SKU</span>
             </div>
 
             <div className="flex flex-col gap-3">
@@ -357,14 +357,14 @@ function StorefrontContent() {
                       }}
                       className="cursor-pointer space-y-1.5"
                     >
-                      <div className="text-[10px] font-extrabold uppercase text-[#c49a62]">
+                      <div className="text-[11px] font-bold uppercase text-[#c49a62]">
                         {OPPEIN_SYSTEM_LABELS[prod.oppein_system] || prod.oppein_system}
                       </div>
-                      <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-[#c49a62] transition line-clamp-2">
+                      <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#c49a62] transition line-clamp-2 leading-snug">
                         {prod.name}
                       </h3>
-                      <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">{prod.desc}</p>
-                      <div className="text-[10px] text-slate-400 font-mono">
+                      <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{prod.desc}</p>
+                      <div className="text-[11px] text-slate-400 font-mono">
                         SKU: {prod.sku} · {prod.dimensions_mm || 'May đo mm'}
                       </div>
                     </div>

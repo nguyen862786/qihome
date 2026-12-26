@@ -1,65 +1,78 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: var(--font-sans), 'Plus Jakarta Sans', sans-serif;
-  --font-heading: var(--font-outfit), 'Outfit', sans-serif;
+@theme inline {
+  --font-sans: var(--font-be-vietnam), 'Be Vietnam Pro', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-be-vietnam), 'Be Vietnam Pro', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
-  --background: #090d16;
-  --foreground: #f1f5f9;
-  --primary-gold: #d97706;
-  --accent-gold: #f59e0b;
-  --luxury-dark: #0f172a;
+  --background: #faf8f5;
+  --foreground: #1e293b;
+  --primary-gold: #c49a62;
+  --accent-gold: #d97706;
+  --luxury-dark: #14151b;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), 'Plus Jakarta Sans', sans-serif;
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(217, 119, 6, 0.04) 0px, transparent 50%),
-    radial-gradient(at 50% 0%, rgba(15, 23, 42, 0.4) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(217, 119, 6, 0.02) 0px, transparent 50%);
-  background-attachment: fixed;
+  font-family: var(--font-be-vietnam), 'Be Vietnam Pro', 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.62;
+  letter-spacing: 0.002em;
   overflow-x: hidden;
 }
 
+/* Tối ưu dấu thanh Tiếng Việt (ệ, ộ, ẫ, ử...) thoáng, rõ nét, không dính dấu */
 h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-outfit), 'Outfit', sans-serif;
+  font-family: var(--font-be-vietnam), 'Be Vietnam Pro', 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.36;
+  letter-spacing: -0.01em;
 }
 
-/* Premium UI utility classes mimicking private wealth luxury theme */
+p, li, td, th, label, input, select, textarea, button {
+  font-family: inherit;
+}
+
+/* Premium UI utility classes */
 .glass-panel {
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(16px);
-  border: 1px solid rgba(217, 119, 6, 0.12);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(196, 154, 98, 0.2);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.35);
 }
 
 .gold-glow {
-  box-shadow: 0 0 25px rgba(217, 119, 6, 0.15);
+  box-shadow: 0 0 25px rgba(196, 154, 98, 0.18);
 }
 
 .gold-text-gradient {
-  background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+  background: linear-gradient(135deg, #fbbf24 0%, #c49a62 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 /* Scrollbar customization */
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: #f3efe8;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 4px;
+  background: #d6c5a9;
+  border-radius: 6px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #d97706;
+  background: #c49a62;
 }
 
 /* Micro-animations */
@@ -69,5 +82,5 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
