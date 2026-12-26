@@ -32,7 +32,7 @@ export default function HeroSection({ affiliate }) {
         {affiliate && <p className="mt-3 text-sm">Tư vấn phụ trách · {affiliate.name}</p>}
         <div className="mt-7 flex flex-wrap gap-3 text-sm font-semibold">
           <Link href="/ai-studio" className="rounded-lg bg-[#ebc78c] px-5 py-3.5 text-stone-950 transition hover:bg-[#f5d7a1]">Thiết kế với AI Studio</Link>
-          <Link href="#he-sinh-thai" className="rounded-lg border border-white/60 bg-black/25 px-5 py-3.5 hover:bg-black/50">Dành cho đối tác</Link>
+          <Link href="#showroom-vietnam" className="rounded-lg border border-white/60 bg-black/25 px-5 py-3.5 hover:bg-black/50">Xem showroom</Link>
         </div>
         <div className="mt-7 flex items-center gap-2">
           {scenes.map(([src, label], i) => (

@@ -10,9 +10,10 @@ const mainLinks = [
   ['Tra cứu đơn', '/dashboard/client'],
 ];
 const partnerLinks = [
+  ['Showroom Việt Nam', '#showroom-vietnam'],
   ['OPPEIN', '#oppein-partner'],
   ['Kiến trúc sư', '/dashboard/architect'],
-  ['Showroom', '/dashboard/showroom'],
+  ['Cổng đại lý', '/dashboard/showroom'],
 ];
 
 function Dropdown({ label, children, className = '' }) {

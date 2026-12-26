@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import OppeinShowroom from './OppeinShowroom';
 import {
   OPPEIN_STRATEGIC_METRICS,
   OPPEIN_SHOWROOM_GALLERY,
@@ -140,6 +141,8 @@ export default function OppeinStrategicSection() {
           </div>
         </div>
       </section>
+
+      <OppeinShowroom />
 
       {/* KHỐI 2: ĐỐI TÁC SẢN XUẤT CHIẾN LƯỢC: OPPEIN */}
       <section id="oppein-partner" className="scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

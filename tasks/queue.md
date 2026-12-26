@@ -9,7 +9,7 @@
 
 ## Phase 2: Codex (Frontend & UI/UX Refactor) — [Ưu tiên làm ngay]
 - [x] Cập nhật Hero Section theo giọng văn B2B/B2C chuyên nghiệp, ẩn dòng tài trợ 6% Vinhomes khỏi Hero (chuyển vào Gói giải pháp cư dân / Giỏ hàng BOQ). — Đã kiểm tra Hero ở 4 độ rộng, thông tin 6% nằm trong BOQ.
-- [x] Đưa hình ảnh showroom chính thức của OPPEIN vào `/public/images/oppein/` và thay thế toàn bộ placeholder. — Bổ sung 2 ảnh showroom Bạch Vân từ [OPPEIN](https://www.oppeinhome.com/OPPEIN-international-airport-showroom-from-china-to-the-world), kiểm tra 12 ảnh cục bộ và bỏ ảnh giả trong phạm vi Phase 2.
+- [x] Đưa hình ảnh showroom chính thức của OPPEIN vào `/public/images/oppein/` và thay thế toàn bộ placeholder. — Bổ sung 2 ảnh showroom Bạch Vân từ [OPPEIN](https://www.oppeinhome.com/OPPEIN-international-airport-showroom-from-china-to-the-world), kiểm tra 12 ảnh cục bộ và bỏ ảnh giả trong phạm vi Phase 2. Bổ sung 3 ảnh Sala và 2 video Hà Nội, sản xuất. Đã thử phát cả hai trên Chrome.
 - [x] Dựng component `ContainerTrackingTimeline` (5 giai đoạn) tích hợp vào `/dashboard/client` (dùng mock data chuẩn schema trước, sẵn sàng nối Supabase sau). — Đã thử đủ 5 chặng theo logistics_tracking và mô phỏng quét kiện tại công trình trên hợp đồng mẫu.
 - [x] Hoàn thiện UI `/dashboard/showroom`, `/dashboard/architect` (Asset Hub 3D/CAD), `/dashboard/admin/products` và nâng cấp `/dashboard/sales` (bộ lọc thời gian, KYC, lịch sử thanh toán hoa hồng). — Đã thử đặt mẫu showroom, tải thông số JSON theo SKU, sửa sản phẩm, lọc theo ngày và trạng thái hoa hồng, KYC mẫu. DWG và duyệt KYC thật chờ backend.
 
