@@ -13,16 +13,16 @@ export default function ContainerTrackingTimeline({
   onScanPackage,
   compact = false,
 }) {
-  if (!tracking) return null;
+  if (!tracking) return <p role="status">Chưa có thông tin vận chuyển cho hợp đồng này.</p>;
 
   const currentIdx = Math.max(
     0,
     SUPPLY_STAGE_META.findIndex((s) => s.key === tracking.supply_stage)
   );
 
-  const totalPkgs = Math.max(1, Number(tracking.packing_list_count) || 1);
-  const scannedPkgs = Math.min(totalPkgs, Number(tracking.scanned_packages) || 0);
-  const scanPct = Math.round((scannedPkgs / totalPkgs) * 100);
+  const totalPkgs = Math.max(0, Number(tracking.packing_list_count) || 0);
+  const scannedPkgs = Math.min(totalPkgs, Math.max(0, Number(tracking.scanned_packages) || 0));
+  const scanPct = totalPkgs ? Math.round((scannedPkgs / totalPkgs) * 100) : 0;
 
   const formatDateVi = (dateStr) => {
     if (!dateStr) return 'Đang cập nhật';
@@ -31,24 +31,17 @@ export default function ContainerTrackingTimeline({
   };
 
   return (
-    <div className="bg-white border border-[#ebdcb9] rounded-3xl p-6 shadow-sm space-y-6">
+    <div className="bg-white border border-[#ebdcb9] rounded-3xl p-4 lg:p-6 shadow-sm space-y-6">
       {/* Header & Container Identity */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 bg-[#14151b] text-[#f5d7a1] text-[10px] font-black uppercase tracking-wider rounded-lg">
-              🚢 Cross-Border Container Tracking
-            </span>
-            <span className="px-2.5 py-0.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 text-[10px] font-extrabold rounded-lg">
-              🌿 Formaldehyde ≤ 9mg/100g · BH 5 Năm
-            </span>
-          </div>
-          <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-2">
-            Hành Trình Container Xuyên Biên Giới: Nhà Máy AI OPPEIN {tracking.factory_location} ➔ Việt Nam
+          <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">Hành trình container</p>
+          <h3 aria-live="polite" className="mt-2 text-xl font-semibold text-slate-900">
+            {SUPPLY_STAGE_META[currentIdx].title}
           </h3>
         </div>
 
-        <div className="bg-[#faf8f5] border border-[#ebdcb9] rounded-2xl px-4 py-2.5 flex items-center space-x-4 text-xs shrink-0">
+        <div className="bg-[#faf8f5] border border-[#ebdcb9] rounded-2xl px-4 py-2.5 flex flex-wrap items-center gap-3 text-xs">
           <div>
             <span className="text-[9px] uppercase font-bold text-slate-400 block">Mã số Container</span>
             <strong className="font-mono text-slate-900 text-sm">{tracking.container_code}</strong>
@@ -62,7 +55,7 @@ export default function ContainerTrackingTimeline({
       </div>
 
       {/* 5-Stage Horizontal / Responsive Stepper */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-5 gap-3">
         {SUPPLY_STAGE_META.map((stage, idx) => {
           const isCompleted = idx < currentIdx;
           const isCurrent = idx === currentIdx;
@@ -70,6 +63,7 @@ export default function ContainerTrackingTimeline({
           return (
             <div
               key={stage.key}
+              aria-current={isCurrent ? 'step' : undefined}
               className={`rounded-2xl p-4 border transition flex flex-col justify-between ${
                 isCurrent
                   ? 'bg-[#14151b] border-[#c49a62] text-white shadow-lg shadow-[#c49a62]/15'
@@ -117,7 +111,7 @@ export default function ContainerTrackingTimeline({
 
       {/* Key Dates & QR Flat-pack Package Counter */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-1">
-        <div className="lg:col-span-7 grid grid-cols-3 gap-3 bg-[#faf8f5] border border-[#ebdcb9] rounded-2xl p-4 text-xs">
+        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#faf8f5] border border-[#ebdcb9] rounded-2xl p-4 text-xs">
           <div>
             <span className="text-[9px] uppercase font-bold text-slate-400 block">ETD Xuất Bến TQ</span>
             <strong className="text-slate-900 mt-1 block">{formatDateVi(tracking.etd_china)}</strong>
@@ -137,7 +131,7 @@ export default function ContainerTrackingTimeline({
 
         <div className="lg:col-span-5 bg-[#faf8f5] border border-[#ebdcb9] rounded-2xl p-4 flex flex-col justify-between space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-extrabold text-slate-800">📦 Đối Soát Kiện Flat-Pack Quét QR</span>
+            <span className="font-extrabold text-slate-800">Kiện đã quét QR</span>
             <strong className="font-mono text-[#c49a62]">
               {scannedPkgs} / {tracking.packing_list_count} kiện ({scanPct}%)
             </strong>
@@ -150,9 +144,9 @@ export default function ContainerTrackingTimeline({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <span className="text-[10px] text-slate-500">
-              {scannedPkgs >= tracking.packing_list_count
+              {!totalPkgs ? 'Chưa có danh sách kiện hàng' : scannedPkgs >= totalPkgs
                 ? '✔ Đã mở & kiểm đủ 100% kiện module QR tại công trình'
                 : 'Mỗi kiện gỗ dán mã QR định danh module từ nhà máy'}
             </span>
@@ -162,7 +156,7 @@ export default function ContainerTrackingTimeline({
                 onClick={onScanPackage}
                 className="bg-[#14151b] hover:bg-slate-800 text-[#f5d7a1] font-bold text-[10px] px-3 py-1.5 rounded-xl transition shrink-0"
               >
-                📲 Quét QR Kiện (+1)
+                Mô phỏng quét QR (+1)
               </button>
             )}
           </div>

@@ -1,13 +1,54 @@
 'use client';
 
+import { useDashboardProfile } from '@/components/useBrowserRecord';
+import { isSupabaseLive } from '@/lib/dbService';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
+const vietnamDay = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
+
+// Match projects and commissions in 20260712000000_init.sql. Accounting's
+// older local fixtures may contain multiple installments per project.
+function sampleSales() {
+  const sales_id = 'd0000000-0000-4000-8000-000000000001';
+  const projects = [
+    ['PRJ-HAUNGHIA-101', 'Phan Văn Trị', 'Golden Silk', '1205', 350000000, 'completed'],
+    ['PRJ-HAUNGHIA-102', 'Hoàng Thị Hoa', 'Ruby Plaza', '08A1', 450000000, 'in_production'],
+    ['PRJ-GRANDPARK-201', 'Nguyễn Thị Bình', 'Grand Park', '1502', 600000000, 'pending_design'],
+  ].map(([project_code, client_name, vinhomes_block, unit, total_amount, status], i) => {
+    const [year, month] = vietnamDay(new Date()).split('-').map(Number);
+    const created_at = new Date(Date.UTC(year, month - 1 - i, 1)).toISOString();
+    return {
+      id: 'a0000000-0000-4000-8000-00000000001' + i, project_code, sales_id, client_name,
+      vinhomes_block, vinhomes_floor_căn: unit, total_amount, status, created_at, updated_at: created_at,
+    };
+  });
+  const shared = JSON.parse(localStorage.getItem('qihome_shared_commissions') || 'null');
+  const ledger = projects.flatMap((project, i) => {
+    const entries = shared?.filter(row => row.projectCode === project.project_code) ?? [
+      { gross: project.total_amount * 0.02, status: ['paid', 'approved', 'pending'][i] },
+    ];
+    return entries.map((row, j) => ({
+      id: 'e0000000-0000-4000-8000-' + String(100 * i + j).padStart(12, '0'),
+      project_id: project.id, sales_id, commission_rate: row.gross / project.total_amount,
+      amount: row.gross, status: row.status, created_at: project.created_at,
+      updated_at: /^\d{2}\/\d{2}\/\d{4}$/.test(row.date) ? row.date.split('/').reverse().join('-') + 'T00:00:00Z' : project.created_at,
+    }));
+  });
+  return { projects, ledger };
+}
+
 export default function SalesDashboard() {
+  const user = useDashboardProfile('sales');
+  return user && <SalesWorkspace key={user.id} user={user} />;
+}
+
+function SalesWorkspace({ user }) {
   const router = useRouter();
-  const [profile, setProfile] = useState(null);
-  const [isLive, setIsLive] = useState(false);
+  const [profile, setProfile] = useState(user);
+  const isLive = isSupabaseLive();
+  const [sample] = useState(() => isLive ? null : sampleSales());
   const [activeTab, setActiveTab] = useState('affiliate'); // 'affiliate' | 'clients' | 'kyc' | 'payout_history'
 
   // Date filters states
@@ -16,16 +57,16 @@ export default function SalesDashboard() {
   const [quickPeriod, setQuickPeriod] = useState('All'); // 'month' | 'last_month' | 'quarter' | 'year' | 'All'
 
   // KYC and Profile states
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [bankNo, setBankNo] = useState('');
-  const [bankName, setBankName] = useState('');
-  const [bankBranch, setBankBranch] = useState('');
-  const [mst, setMst] = useState('');
-  const [kycStatus, setKycStatus] = useState('unverified'); // 'unverified' | 'pending' | 'verified'
-  const [isContractSigned, setIsContractSigned] = useState(false);
-  const [signLog, setSignLog] = useState('');
+  const [fullName, setFullName] = useState(user.full_name || user.name || '');
+  const [phone, setPhone] = useState(user.phone || '');
+  const [email, setEmail] = useState(user.email || '');
+  const [bankNo, setBankNo] = useState(user.bank_no || '');
+  const [bankName, setBankName] = useState(user.bank_name || '');
+  const [bankBranch, setBankBranch] = useState(user.bank_branch || '');
+  const [mst, setMst] = useState(user.tax_code || '');
+  const [kycStatus, setKycStatus] = useState(user.kyc_status || 'unverified'); // 'unverified' | 'pending' | 'verified'
+  const [isContractSigned, setIsContractSigned] = useState(user.is_contract_signed || false);
+  const [signLog, setSignLog] = useState(user.sign_log || '');
   const [frontImage, setFrontImage] = useState(null);
   const [backImage, setBackImage] = useState(null);
 
@@ -33,330 +74,39 @@ export default function SalesDashboard() {
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
 
-  // Affiliate performance stats
-  const [stats, setStats] = useState({
-    referredClients: 0,
-    signedContracts: 0,
-    totalSalesValue: 0,
-    commissionsEarned: 0,
-    commissionsPaid: 0
-  });
-
-  // Referred clients table
-  const [clients, setClients] = useState([]);
-
-  // Payout History state
-  const [payoutHistory, setPayoutHistory] = useState([]);
-
-  // Fallback mock data for sales sandbox spanning multiple months
-  const MOCK_CLIENTS = [
-    { id: '1', name: 'Phan Văn Trị', unit: 'Căn 1205 - Golden Silk', boqValue: 350000000, commission: 7000000, status: 'pending', date: '2026-07-12', customerStatus: 'ĐANG TƯ VẤN' },
-    { id: '2', name: 'Hoàng Thị Hoa', unit: 'Căn 08A1 - Ruby Plaza', boqValue: 450000000, commission: 9000000, status: 'pending', date: '2026-07-11', customerStatus: 'ĐÃ KÝ HỢP ĐỒNG' },
-    { id: '3', name: 'Nguyễn Thị Bình', unit: 'Căn 1502 - Golden Silk', boqValue: 600000000, commission: 12000000, status: 'approved', date: '2026-07-08', customerStatus: 'ĐÃ BÀN GIAO' },
-    { id: '4', name: 'Trần Văn Tám', unit: 'Biệt thự BT-04 - Hậu Nghĩa', boqValue: 800000000, commission: 16000000, status: 'paid', date: '2026-06-15', customerStatus: 'ĐÃ BÀN GIAO' },
-    { id: '5', name: 'Phạm Minh Trí', unit: 'Căn S2.01-1002 - Grand Park', boqValue: 300000000, commission: 6000000, status: 'pending', date: '2026-05-20', customerStatus: 'ĐANG TƯ VẤN' }
-  ];
-
-  // Default shared commissions list split into Stage 1 (1%) and Stage 2 (1%)
-  const DEFAULT_SHARED_COMMISSIONS = [
-    { id: 'COM-2026-001A', projectCode: 'PRJ-HAUNGHIA-101', clientName: 'Phan Văn Trị', gross: 3500000, stage: 1, title: 'Hoa hồng đợt 1 (Khách thanh toán đợt 1)', status: 'paid', date: '10/07/2026', expectedDate: '10/07/2026' },
-    { id: 'COM-2026-001B', projectCode: 'PRJ-HAUNGHIA-101', clientName: 'Phan Văn Trị', gross: 3500000, stage: 2, title: 'Hoa hồng đợt 2 (Bàn giao căn hộ)', status: 'pending', date: '---', expectedDate: '' },
-    
-    { id: 'COM-2026-002A', projectCode: 'PRJ-HAUNGHIA-102', clientName: 'Hoàng Thị Hoa', gross: 4500000, stage: 1, title: 'Hoa hồng đợt 1 (Khách thanh toán đợt 1)', status: 'approved', date: '---', expectedDate: '18/07/2026' },
-    { id: 'COM-2026-002B', projectCode: 'PRJ-HAUNGHIA-102', clientName: 'Hoàng Thị Hoa', gross: 4500000, stage: 2, title: 'Hoa hồng đợt 2 (Bàn giao căn hộ)', status: 'pending', date: '---', expectedDate: '' },
-    
-    { id: 'COM-2026-003A', projectCode: 'PRJ-GRANDPARK-201', clientName: 'Nguyễn Thị Bình', gross: 6000000, stage: 1, title: 'Hoa hồng đợt 1 (Khách thanh toán đợt 1)', status: 'pending', date: '---', expectedDate: '' },
-    { id: 'COM-2026-003B', projectCode: 'PRJ-GRANDPARK-201', clientName: 'Nguyễn Thị Bình', gross: 6000000, stage: 2, title: 'Hoa hồng đợt 2 (Bàn giao căn hộ)', status: 'pending', date: '---', expectedDate: '' }
-  ];
+  const [projects, setProjects] = useState(sample?.projects || []);
+  const [ledger, setLedger] = useState(sample?.ledger || []);
+  const [loadError, setLoadError] = useState('');
+  const [payoutFilter, setPayoutFilter] = useState('all');
 
   useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (!stored) {
-      router.push('/login');
-      return;
-    }
-    const user = JSON.parse(stored);
-    if (user.role !== 'sales' && user.role !== 'admin') {
-      router.push('/');
-      return;
-    }
-    setProfile(user);
-
-    // Hydrate form states
-    setFullName(user.full_name || user.name || '');
-    setPhone(user.phone || '');
-    setEmail(user.email || '');
-    setBankNo(user.bank_no || '');
-    setBankName(user.bank_name || '');
-    setBankBranch(user.bank_branch || '');
-    setMst(user.tax_code || '');
-    setKycStatus(user.kyc_status || 'unverified');
-    setIsContractSigned(user.is_contract_signed || false);
-    setSignLog(user.sign_log || '');
-  }, [router]);
-
-  useEffect(() => {
-    if (!profile) return;
-    checkConnection(profile);
-  }, [profile, startDate, endDate]);
-
-  const checkConnection = async (user) => {
-    const isConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && 
-                         !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('your-project-id');
-    setIsLive(isConfigured);
-    
-    const isProfileComplete = user.kyc_status === 'verified' && user.is_contract_signed && user.tax_code;
-
-    // Retrieve or initialize shared commissions from localStorage
-    let storedComms = localStorage.getItem('qihome_shared_commissions');
-    if (!storedComms) {
-      localStorage.setItem('qihome_shared_commissions', JSON.stringify(DEFAULT_SHARED_COMMISSIONS));
-      storedComms = JSON.stringify(DEFAULT_SHARED_COMMISSIONS);
-    }
-    const commsArray = JSON.parse(storedComms);
-
-    if (isConfigured) {
-      await loadLiveSalesData(user.id, isProfileComplete);
-    } else {
-      // Sandbox mode filtering
-      let filtered = [...MOCK_CLIENTS];
-      if (startDate) {
-        filtered = filtered.filter(c => c.date >= startDate);
+    if (!isLive) return;
+    let active = true;
+    Promise.all([
+      supabase.from('projects').select('id, client_name, vinhomes_block, vinhomes_floor_căn, total_amount, status, created_at').eq('sales_id', profile.id),
+      supabase.from('commissions').select('*').eq('sales_id', profile.id),
+    ]).then(([orders, commissions]) => {
+      if (!active) return;
+      if (orders.error || commissions.error) {
+        setLoadError('Chưa tải được dữ liệu bán hàng. Vui lòng tải lại trang.');
+        return;
       }
-      if (endDate) {
-        filtered = filtered.filter(c => c.date <= endDate);
-      }
+      setLoadError('');
+      setProjects(orders.data);
+      setLedger(commissions.data);
+    });
+    return () => { active = false; };
+  }, [profile, isLive]);
 
-      // Re-calculate mock stats dynamically
-      let totalSalesValue = 0;
-      let commissionsEarned = 0;
-      let commissionsPaid = 0;
-      const signedContracts = filtered.filter(c => c.customerStatus !== 'ĐANG TƯ VẤN').length;
-
-      // Calculate total stats based on active filtered clients
-      filtered.forEach(c => {
-        totalSalesValue += c.boqValue;
-      });
-
-      // Calculate commissions based on Stage 1 (1%) and Stage 2 (1%) from the shared mock list
-      commsArray.forEach(item => {
-        commissionsEarned += item.gross;
-        if (item.status === 'paid') {
-          commissionsPaid += item.gross;
-        }
-      });
-
-      // Apply guardrail blocking to mock clients display
-      const mappedClients = filtered.map(c => {
-        let disbursementStatus = c.status;
-        if (!isProfileComplete && (c.status === 'pending' || c.status === 'approved')) {
-          disbursementStatus = 'YÊU CẦU BỔ SUNG HỒ SƠ PHÁP LÝ';
-        }
-        return {
-          ...c,
-          status: disbursementStatus,
-          date: new Date(c.date).toLocaleDateString('vi-VN')
-        };
-      });
-
-      setClients(mappedClients);
-
-      setStats({
-        referredClients: filtered.length,
-        signedContracts,
-        totalSalesValue,
-        commissionsEarned,
-        commissionsPaid
-      });
-
-      // Load Payout History from Shared commissions array (with simulated tax logic)
-      const mappedHistory = commsArray.map(item => {
-        const taxRate = user.tax_code ? 0.10 : 0.0;
-        const taxAmount = Math.round(item.gross * taxRate);
-        const netAmount = item.gross - taxAmount;
-
-        let payoutStatus = item.status;
-        if (!isProfileComplete && (item.status === 'pending' || item.status === 'approved')) {
-          payoutStatus = 'blocked';
-        }
-
-        return {
-          id: item.id,
-          title: item.title,
-          gross: item.gross,
-          tax: taxAmount,
-          taxLabel: user.tax_code ? '10%' : 'KHÔNG KHẤU TRỪ',
-          net: netAmount,
-          date: item.status === 'paid' ? item.date : item.expectedDate ? `Dự kiến: ${item.expectedDate}` : '---',
-          expectedDate: item.expectedDate,
-          status: payoutStatus
-        };
-      });
-      setPayoutHistory(mappedHistory);
-    }
-  };
-
-  // Load real commission ledger and referrers from Supabase
-  const loadLiveSalesData = async (salesId, isProfileComplete) => {
-    try {
-      // 1. Fetch projects referred by this sales agent with Date Range Filters
-      let query = supabase
-        .from('projects')
-        .select('id, client_name, vinhomes_block, vinhomes_floor_căn, total_amount, status, created_at')
-        .eq('sales_id', salesId);
-
-      if (startDate) {
-        query = query.gte('created_at', startDate);
-      }
-      if (endDate) {
-        query = query.lte('created_at', endDate);
-      }
-
-      const { data: projects, error: pError } = await query;
-      if (pError) throw pError;
-
-      // 2. Fetch commission ledger from DB
-      const { data: commissions, error: cError } = await supabase
-        .from('commissions')
-        .select('*')
-        .eq('sales_id', salesId);
-
-      if (cError) throw cError;
-
-      // Parse stats and build table
-      let totalSalesValue = 0;
-      let commissionsEarned = 0;
-      let commissionsPaid = 0;
-      const signedContracts = projects ? projects.filter(p => p.status !== 'pending_design').length : 0;
-
-      const clientList = [];
-      const parsedHistory = [];
-
-      (projects || []).forEach((p) => {
-        totalSalesValue += Number(p.total_amount);
-        
-        // Split commission into Stage 1 (1%) and Stage 2 (1%)
-        const stage1Amt = Math.round(p.total_amount * 0.01);
-        const stage2Amt = Math.round(p.total_amount * 0.01);
-        
-        const commsForProj = commissions ? commissions.filter(c => c.project_id === p.id) : [];
-        
-        // Stage 1 (Khách thanh toán đợt 1)
-        const c1 = commsForProj.find(c => c.stage === 1) || commsForProj[0];
-        const status1 = c1 ? c1.status : 'pending';
-        const date1 = c1 && c1.status === 'paid' ? new Date(c1.updated_at || c1.created_at).toLocaleDateString('vi-VN') : '---';
-        const expectedDate1 = c1 ? c1.expected_payment_date : '';
-        
-        // Stage 2 (Hoàn thiện bàn giao)
-        const c2 = commsForProj.find(c => c.stage === 2);
-        const status2 = c2 ? c2.status : 'pending';
-        const date2 = c2 && c2.status === 'paid' ? new Date(c2.updated_at || c2.created_at).toLocaleDateString('vi-VN') : '---';
-        const expectedDate2 = c2 ? c2.expected_payment_date : '';
-
-        // Calculate stats sum
-        commissionsEarned += (stage1Amt + stage2Amt);
-        if (status1 === 'paid') commissionsPaid += stage1Amt;
-        if (status2 === 'paid') commissionsPaid += stage2Amt;
-
-        // Map status to "Tình trạng khách hàng"
-        let customerStatus = 'ĐANG TƯ VẤN';
-        if (p.status === 'in_production' || p.status === 'qc_inspection') {
-          customerStatus = 'ĐÃ KÝ HỢP ĐỒNG';
-        } else if (p.status === 'completed') {
-          customerStatus = 'ĐÃ BÀN GIAO';
-        }
-
-        // Apply guardrail blocking based on KYC and contract signing
-        let disbursementStatus = status1 === 'paid' && status2 === 'paid' ? 'paid' : status1 === 'paid' ? 'paid_stage1' : 'pending';
-        if (!isProfileComplete && (status1 === 'pending' || status1 === 'approved')) {
-          disbursementStatus = 'YÊU CẦU BỔ SUNG HỒ SƠ PHÁP LÝ';
-        }
-
-        clientList.push({
-          id: p.id,
-          name: p.client_name,
-          unit: `${p.vinhomes_floor_căn} - ${p.vinhomes_block}`,
-          boqValue: p.total_amount,
-          commission: stage1Amt + stage2Amt,
-          status: disbursementStatus,
-          customerStatus,
-          date: new Date(p.created_at).toLocaleDateString('vi-VN')
-        });
-
-        // Add both stages to payout history
-        const taxRate = mst ? 0.10 : 0.0;
-        
-        parsedHistory.push({
-          id: `COM-${p.id.slice(0, 3).toUpperCase()}-1`,
-          title: `Hoa hồng đợt 1 (1% - Khách thanh toán đợt 1) - Căn hộ ${p.client_name}`,
-          gross: stage1Amt,
-          tax: Math.round(stage1Amt * taxRate),
-          taxLabel: mst ? '10%' : 'KHÔNG KHẤU TRỪ',
-          net: stage1Amt - Math.round(stage1Amt * taxRate),
-          date: status1 === 'paid' ? date1 : expectedDate1 ? `Dự kiến: ${new Date(expectedDate1).toLocaleDateString('vi-VN')}` : '---',
-          expectedDate: expectedDate1,
-          status: !isProfileComplete && (status1 === 'pending' || status1 === 'approved') ? 'blocked' : status1
-        });
-
-        parsedHistory.push({
-          id: `COM-${p.id.slice(0, 3).toUpperCase()}-2`,
-          title: `Hoa hồng đợt 2 (1% - Bàn giao căn hộ) - Căn hộ ${p.client_name}`,
-          gross: stage2Amt,
-          tax: Math.round(stage2Amt * taxRate),
-          taxLabel: mst ? '10%' : 'KHÔNG KHẤU TRỪ',
-          net: stage2Amt - Math.round(stage2Amt * taxRate),
-          date: status2 === 'paid' ? date2 : expectedDate2 ? `Dự kiến: ${new Date(expectedDate2).toLocaleDateString('vi-VN')}` : '---',
-          expectedDate: expectedDate2,
-          status: !isProfileComplete && (status2 === 'pending' || status2 === 'approved') ? 'blocked' : status2
-        });
-      });
-
-      setClients(clientList);
-      setStats({
-        referredClients: projects ? projects.length : 0,
-        signedContracts,
-        totalSalesValue,
-        commissionsEarned,
-        commissionsPaid
-      });
-      setPayoutHistory(parsedHistory);
-
-    } catch (err) {
-      console.error('Error loading live sales dashboard:', err);
-    }
-  };
-
-  // Quick Period Dropdown handler
-  const handleQuickPeriodChange = (period) => {
+  const handleQuickPeriodChange = period => {
     setQuickPeriod(period);
-    const now = new Date('2026-07-12'); // Mock relative baseline
-    let start = '';
-    let end = '';
-
-    if (period === 'month') {
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      start = `${year}-${month}-01`;
-      end = `${year}-${month}-31`;
-    } else if (period === 'last_month') {
-      const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const year = lastMonthDate.getFullYear();
-      const month = String(lastMonthDate.getMonth() + 1).padStart(2, '0');
-      start = `${year}-${month}-01`;
-      end = `${year}-${month}-31`;
-    } else if (period === 'quarter') {
-      const year = now.getFullYear();
-      const quarterStartMonth = Math.floor(now.getMonth() / 3) * 3 + 1;
-      const month = String(quarterStartMonth).padStart(2, '0');
-      start = `${year}-${month}-01`;
-      end = `${year}-12-31`;
-    } else if (period === 'year') {
-      start = `${now.getFullYear()}-01-01`;
-      end = `${now.getFullYear()}-12-31`;
-    }
-
-    setStartDate(start);
-    setEndDate(end);
+    const today = vietnamDay(new Date());
+    const [year, month] = today.split('-').map(Number);
+    const first = { month: month - 1, last_month: month - 2, quarter: Math.floor((month - 1) / 3) * 3, year: 0 }[period];
+    const length = { quarter: 3, year: 12 }[period] || 1;
+    const day = (m, d) => new Date(Date.UTC(year, m, d)).toISOString().slice(0, 10);
+    setStartDate(first === undefined ? '' : day(first, 1));
+    setEndDate(first === undefined ? '' : day(first + length, 0));
   };
 
   // Profile submission handler
@@ -380,8 +130,7 @@ export default function SalesDashboard() {
             bank_no: bankNo,
             bank_name: bankName,
             bank_branch: bankBranch,
-            tax_code: mst,
-            kyc_status: kycStatus
+            tax_code: mst
           })
           .eq('id', profile.id);
         
@@ -412,22 +161,13 @@ export default function SalesDashboard() {
     }
   };
 
-  // Mock document uploading simulating AWS S3 push
-  const handleDocUpload = (side) => {
-    alert(`📸 Kích hoạt Camera di động... Đã tải ảnh mặt ${side === 'front' ? 'trước' : 'sau'} CCCD lên thư mục mã hoá bảo mật S3!`);
-    if (side === 'front') {
-      setFrontImage('front_cccd_uploaded.jpg');
-    } else {
-      setBackImage('back_cccd_uploaded.jpg');
-    }
-    
-    // Switch status to pending validation
-    if (kycStatus === 'unverified') {
+  const handleDocUpload = side => {
+    if (isLive || kycStatus !== 'unverified') return;
+    if (side === 'front') setFrontImage(true);
+    else setBackImage(true);
+    if (side === 'front' ? backImage : frontImage) {
       setKycStatus('pending');
-      const updated = {
-        ...profile,
-        kyc_status: 'pending'
-      };
+      const updated = { ...profile, kyc_status: 'pending' };
       localStorage.setItem('qihome_user_profile', JSON.stringify(updated));
       setProfile(updated);
     }
@@ -435,12 +175,13 @@ export default function SalesDashboard() {
 
   // OTP E-Contract signing triggers
   const handleSendOTP = () => {
+    if (isLive) return alert('Dịch vụ ký điện tử chưa kết nối.');
     if (!phone) {
       alert('⚠️ Vui lòng cung cấp và lưu Số điện thoại ở form Thông tin trước khi gửi mã OTP ký hợp đồng!');
       return;
     }
     setOtpSent(true);
-    alert(`📲 Mã OTP xác thực ký Hợp đồng đã được gửi về số điện thoại: ${phone} (Vui lòng dùng mã test: 123456)`);
+    alert(`📲 Mô phỏng OTP · Dùng mã 123456. Không gửi SMS.`);
   };
 
   const handleVerifyOTP = () => {
@@ -450,9 +191,9 @@ export default function SalesDashboard() {
     }
 
     const now = new Date();
-    const mockIP = '14.161.42.95';
+
     const mockDevice = typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 60) + '...' : 'Chrome Mobile';
-    const logStr = `Signed Log: Đã ký điện tử lúc ${now.toLocaleString('vi-VN')} - IP: ${mockIP} - Thiết bị: ${mockDevice}`;
+    const logStr = `Mô phỏng ký lúc ${now.toLocaleString('vi-VN')} - Thiết bị: ${mockDevice}`;
 
     setIsContractSigned(true);
     setSignLog(logStr);
@@ -464,19 +205,7 @@ export default function SalesDashboard() {
     };
     localStorage.setItem('qihome_user_profile', JSON.stringify(updated));
     setProfile(updated);
-    alert('✍️ Bạn đã ký Hợp đồng cộng tác viên tiếp thị số hóa thành công! File lưu vết pháp lý đã được ghi nhận.');
-  };
-
-  // Dev bypass triggers to easily set verified
-  const devBypassVerify = () => {
-    setKycStatus('verified');
-    const updated = {
-      ...profile,
-      kyc_status: 'verified'
-    };
-    localStorage.setItem('qihome_user_profile', JSON.stringify(updated));
-    setProfile(updated);
-    alert('🔧 [Developer Mode] Đã chuyển đổi trạng thái KYC tài khoản sang: ĐÃ XÁC THỰC để mở khóa ký E-Contract.');
+    alert('Đã mô phỏng ký hợp đồng trên trình duyệt.');
   };
 
   const getReferralUrl = () => {
@@ -494,12 +223,48 @@ export default function SalesDashboard() {
 
   if (!profile) return null;
 
-  const isProfileComplete = kycStatus === 'verified' && isContractSigned && mst;
+  const isProfileComplete = kycStatus === 'verified' && isContractSigned && profile.tax_code;
+  const invalidRange = startDate && endDate && startDate > endDate;
+  const visible = projects.filter(row => {
+    const day = vietnamDay(row.created_at);
+    return (!startDate || day >= startDate) && (!endDate || day <= endDate);
+  });
+  const byId = new Map(visible.map(row => [row.id, row]));
+  const payouts = ledger.filter(row => byId.has(row.project_id)).map(row => {
+    const gross = Number(row.amount);
+    const tax = profile.tax_code ? Math.round(gross * 0.1) : 0;
+    return {
+      id: row.id, projectId: row.project_id, title: byId.get(row.project_id).client_name,
+      gross, tax, net: gross - tax, taxLabel: profile.tax_code ? '10%' : '—',
+      status: row.status !== 'paid' && !isProfileComplete ? 'blocked' : row.status,
+      date: row.status === 'paid' ? vietnamDay(row.updated_at).split('-').reverse().join('/') : '—',
+    };
+  });
+  const payoutHistory = payouts.filter(row => payoutFilter === 'all' || row.status === payoutFilter);
+  const clients = visible.map(row => {
+    const entries = payouts.filter(item => item.projectId === row.id);
+    const paid = entries.filter(item => item.status === 'paid').length;
+    return {
+      id: row.id, name: row.client_name, unit: [row.vinhomes_block, row.vinhomes_floor_căn].join(' · '),
+      boqValue: Number(row.total_amount), commission: entries.reduce((sum, item) => sum + item.gross, 0),
+      date: vietnamDay(row.created_at).split('-').reverse().join('/'),
+      status: paid ? (paid === entries.length ? 'paid' : 'paid_stage1') :
+        entries.some(item => item.status === 'blocked') ? 'YÊU CẦU BỔ SUNG HỒ SƠ' : 'pending',
+      customerStatus: row.status === 'completed' ? 'ĐÃ BÀN GIAO' : row.status === 'pending_design' ? 'ĐANG TƯ VẤN' : 'ĐÃ KÝ HỢP ĐỒNG',
+    };
+  });
+  const stats = {
+    referredClients: clients.length,
+    signedContracts: visible.filter(row => row.status !== 'pending_design').length,
+    totalSalesValue: clients.reduce((sum, row) => sum + row.boqValue, 0),
+    commissionsEarned: payouts.reduce((sum, row) => sum + row.gross, 0),
+    commissionsPaid: payouts.reduce((sum, row) => sum + (row.status === 'paid' ? row.gross : 0), 0),
+  };
 
   return (
     <div className="min-h-screen text-slate-800 flex flex-col md:flex-row relative overflow-hidden bg-[#faf8f5]">
       {/* LEFT SIDEBAR PANEL */}
-      <aside className="w-full md:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
+      <aside className="w-full shrink-0 md:w-56 xl:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
         {/* Brand Header Logo */}
         <div className="p-6 border-b border-[#262832] flex items-center space-x-3">
           <span className="font-bold text-2xl tracking-wider text-[#c49a62] bg-[#c49a62]/10 border border-[#c49a62]/20 px-2 py-0.5 rounded-xl">Qi</span>
@@ -584,8 +349,8 @@ export default function SalesDashboard() {
       </aside>
 
       {/* RIGHT CONTENT AREA */}
-      <div className="flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
-        <header className="h-16 border-b border-[#ebdcb9] bg-white px-8 flex justify-between items-center sticky top-0 z-20">
+      <div className="min-w-0 flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
+        <header className="min-h-16 gap-3 py-3 flex-wrap border-b border-[#ebdcb9] bg-white px-4 lg:px-8 flex justify-between items-center sticky top-0 z-20">
           <div className="flex items-center space-x-3">
             <h1 className="font-bold text-sm text-slate-800">Cổng Tiếp Thị Sales Affiliate</h1>
           </div>
@@ -607,12 +372,62 @@ export default function SalesDashboard() {
           </div>
         </header>
 
-        <main className="p-8 space-y-6 flex-1">
+        <main className="p-4 lg:p-8 space-y-6 flex-1">
           
+          {loadError && <p role="alert">{loadError}</p>}
+          {!isLive && <p className="text-sm text-stone-600">Dữ liệu mẫu · Chỉ dùng thông tin giả lập. Không nhập giấy tờ hoặc tài khoản thật.</p>}
+          {activeTab !== 'kyc' && <>
+              {/* Filter controls row */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-[#faf8f5] p-4 rounded-xl border border-[#ebdcb9] text-xs">
+                <div className="space-y-1">
+                  <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Ngày tạo dự án</label>
+                  <select
+                    value={quickPeriod}
+                    onChange={(e) => handleQuickPeriodChange(e.target.value)}
+                    className="w-full bg-white border border-[#ebdcb9] rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-[#c49a62] font-bold"
+                  >
+                    <option value="custom" disabled>Tùy chọn</option>
+                    <option value="All">Tất cả thời gian</option>
+                    <option value="month">Tháng này</option>
+                    <option value="last_month">Tháng trước</option>
+                    <option value="quarter">Quý này</option>
+                    <option value="year">Năm nay</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Từ ngày</label>
+                  <input
+                    type="date"
+                    aria-label="Từ ngày" value={startDate}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      setQuickPeriod('custom');
+                    }}
+                    className="w-full bg-white border border-[#ebdcb9] rounded-lg px-2.5 py-1.5 text-xs text-slate-850 focus:outline-none focus:border-[#c49a62]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Đến ngày</label>
+                  <input
+                    type="date"
+                    aria-label="Đến ngày" value={endDate}
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      setQuickPeriod('custom');
+                    }}
+                    className="w-full bg-white border border-[#ebdcb9] rounded-lg px-2.5 py-1.5 text-xs text-slate-850 focus:outline-none focus:border-[#c49a62]"
+                  />
+                </div>
+              </div>
+
+            {invalidRange && <p role="alert" className="text-red-700">Ngày kết thúc phải từ ngày bắt đầu trở đi.</p>}
+          </>}
           {/* KPI Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className="bg-white border border-[#ebdcb9] rounded-2xl p-5 shadow-sm">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Cư dân click link</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Khách được giới thiệu</div>
               <div className="text-xl font-black mt-2 text-[#c49a62]">{stats.referredClients} cư dân</div>
               <div className="text-[9px] text-slate-500 mt-1">Đã lưu mã cookie 30 ngày</div>
             </div>
@@ -684,59 +499,15 @@ export default function SalesDashboard() {
 
           {activeTab === 'clients' && (
             <div className="bg-white border border-[#ebdcb9] rounded-2xl p-6 space-y-4 shadow-sm text-slate-800">
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <div className="flex flex-wrap gap-3 justify-between items-center border-b border-slate-100 pb-3">
                 <h3 className="text-sm font-bold text-slate-900">Danh Sách Khách Hàng</h3>
                 <span className="text-xs font-mono text-[#c49a62] font-extrabold bg-[#c49a62]/10 border border-[#c49a62]/20 px-2 py-0.5 rounded">
                   Bộ lọc thời gian
                 </span>
               </div>
 
-              {/* Filter controls row */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-[#faf8f5] p-4 rounded-xl border border-[#ebdcb9] text-xs">
-                <div className="space-y-1">
-                  <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Khoảng thời gian nhanh</label>
-                  <select
-                    value={quickPeriod}
-                    onChange={(e) => handleQuickPeriodChange(e.target.value)}
-                    className="w-full bg-white border border-[#ebdcb9] rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-[#c49a62] font-bold"
-                  >
-                    <option value="All">Tất cả thời gian</option>
-                    <option value="month">Tháng này</option>
-                    <option value="last_month">Tháng trước</option>
-                    <option value="quarter">Quý này</option>
-                    <option value="year">Năm nay</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Từ ngày (StartDate)</label>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => {
-                      setStartDate(e.target.value);
-                      setQuickPeriod('All');
-                    }}
-                    className="w-full bg-white border border-[#ebdcb9] rounded-lg px-2.5 py-1.5 text-xs text-slate-850 focus:outline-none focus:border-[#c49a62]"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Đến ngày (EndDate)</label>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => {
-                      setEndDate(e.target.value);
-                      setQuickPeriod('All');
-                    }}
-                    className="w-full bg-white border border-[#ebdcb9] rounded-lg px-2.5 py-1.5 text-xs text-slate-850 focus:outline-none focus:border-[#c49a62]"
-                  />
-                </div>
-              </div>
-              
               <div className="overflow-x-auto pt-2">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="min-w-[680px] w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-[#ebdcb9] text-slate-500 font-semibold">
                       <th className="py-3 px-2">Tên Khách hàng</th>
@@ -774,7 +545,7 @@ export default function SalesDashboard() {
                                 client.status === 'paid_stage1' ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20' :
                                 'bg-slate-100 text-slate-500 border border-slate-200'
                               }`}>
-                                {client.status === 'paid' ? 'Đã chi hết 2%' : client.status === 'paid_stage1' ? 'Đã nhận đợt 1 (1%)' : 'Chờ đối soát'}
+                                {client.status === 'paid' ? 'Đã thanh toán' : client.status === 'paid_stage1' ? 'Đã nhận một phần' : 'Chờ đối soát'}
                               </span>
                             )}
                           </td>
@@ -799,26 +570,37 @@ export default function SalesDashboard() {
           {/* Tab 4: Lịch Sử Thanh Toán (payout_history) */}
           {activeTab === 'payout_history' && (
             <div className="bg-white border border-[#ebdcb9] rounded-2xl p-6 space-y-4 shadow-sm text-slate-800 animate-fadeIn">
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <div className="flex flex-wrap gap-3 justify-between items-center border-b border-slate-100 pb-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">💵 Lịch Sử Thanh Toán Hoa Hồng</h3>
-                  <p className="text-[10px] text-slate-500 mt-0.5">Phân bổ hoa hồng: 1.0% khi khách cọc/thanh toán đợt 1 và 1.0% còn lại sau khi bàn giao căn hộ</p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">Lọc theo ngày tạo dự án. Thuế và thực nhận là số tạm tính.</p>
                 </div>
                 <span className="text-xs px-2.5 py-0.5 bg-[#c49a62]/10 text-[#c49a62] border border-[#c49a62]/20 rounded-full font-bold">
-                  {payoutHistory.length} Đợt đối soát
+                  {payoutHistory.length} khoản
+                </span>
+                <select aria-label="Trạng thái hoa hồng" className="max-w-full rounded-lg border border-stone-300 p-2 text-xs"
+                  value={payoutFilter} onChange={e => setPayoutFilter(e.target.value)}>
+                  <option value="all">Mọi trạng thái</option>
+                  <option value="paid">Đã thanh toán</option>
+                  <option value="approved">Dự kiến chi</option>
+                  <option value="pending">Chờ đối soát</option>
+                  <option value="blocked">Thiếu hồ sơ</option>
+                </select>
+                <span className="text-xs">
+                  Tổng {payoutHistory.reduce((sum, row) => sum + row.gross, 0).toLocaleString('vi-VN')}đ
                 </span>
               </div>
 
               <div className="overflow-x-auto pt-2">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="min-w-[680px] w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-[#ebdcb9] text-slate-500 font-semibold">
                       <th className="py-3 px-2">Mã Lệnh Chi</th>
                       <th className="py-3 px-2">Nội Dung Thanh Toán</th>
-                      <th className="py-3 px-2 text-right">Tổng phát sinh (Gross 1%)</th>
+                      <th className="py-3 px-2 text-right">Hoa hồng</th>
                       <th className="py-3 px-2 text-center">Thuế TNCN (Tax)</th>
                       <th className="py-3 px-2 text-right">Thực nhận (Net)</th>
-                      <th className="py-3 px-2 text-center">Ngày Chi / Dự kiến</th>
+                      <th className="py-3 px-2 text-center">Cập nhật khi đã chi</th>
                       <th className="py-3 px-2 text-right">Tình Trạng</th>
                     </tr>
                   </thead>
@@ -830,9 +612,9 @@ export default function SalesDashboard() {
                         </td>
                       </tr>
                     ) : (
-                      payoutHistory.map((payout, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50/50">
-                          <td className="py-3 px-2 font-mono font-bold text-slate-800">{payout.id}</td>
+                      payoutHistory.map(payout => (
+                        <tr key={payout.id} className="hover:bg-slate-50/50">
+                          <td className="py-3 px-2 font-mono font-bold text-slate-800 break-all">{payout.id}</td>
                           <td className="py-3 px-2 font-semibold text-slate-700">{payout.title}</td>
                           <td className="py-3 px-2 text-right font-bold">{payout.gross.toLocaleString('vi-VN')}đ</td>
                           <td className="py-3 px-2 text-center text-red-500 font-medium">
@@ -876,13 +658,6 @@ export default function SalesDashboard() {
                 <div className="bg-white border border-[#ebdcb9] rounded-2xl p-6 space-y-4 shadow-sm text-slate-800">
                   <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3 flex items-center justify-between">
                     <span>👤 Hồ Sơ Cá Nhân & Thông Tin Tài Khoản</span>
-                    <button
-                      type="button"
-                      onClick={devBypassVerify}
-                      className="text-[9px] px-2 py-0.5 bg-slate-100 border border-slate-200 rounded text-[#c49a62] font-black hover:bg-slate-200 transition"
-                    >
-                      [Developer Bypass: Phê duyệt KYC]
-                    </button>
                   </h3>
                   
                   <form onSubmit={handleSaveProfile} className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1059,7 +834,7 @@ export default function SalesDashboard() {
                       </div>
                     ) : (
                       <div className="text-xs text-emerald-600 font-bold flex items-center space-x-2 pt-2">
-                        <span>✓</span> <span>Hợp đồng điện tử đã được ký kết và lưu trữ vĩnh viễn trên AWS S3.</span>
+                        <span>✓</span> <span>Hồ sơ đã ghi nhận trạng thái ký.</span>
                       </div>
                     )}
                   </div>
@@ -1105,9 +880,11 @@ export default function SalesDashboard() {
 
                 {/* CCCD image uploads card (Mobile Camera Web upload simulated) */}
                 <div className="bg-white border border-[#ebdcb9] rounded-2xl p-6 space-y-4 shadow-sm text-xs text-slate-800">
-                  <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">📸 Tải Lên Giấy Tờ Xác Minh (CCCD)</h3>
+                  <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">Xác minh giấy tờ · Mô phỏng</h3>
                   
-                  <div className="space-y-4">
+                  {isLive || kycStatus !== 'unverified' ? (
+                    <p>{isLive ? 'Tải giấy tờ trực tuyến chưa kết nối.' : 'Đã tiếp nhận hai mặt giấy tờ mẫu.'}</p>
+                  ) : <div className="space-y-4">
                     <div className="space-y-1">
                       <div className="text-[10px] text-slate-500 font-semibold uppercase">Mặt trước CCCD</div>
                       {!frontImage ? (
@@ -1117,12 +894,12 @@ export default function SalesDashboard() {
                           className="w-full bg-[#faf8f5] border border-[#ebdcb9] hover:border-[#c49a62]/40 rounded-xl py-4 flex flex-col items-center justify-center text-slate-500 transition"
                         >
                           <span className="text-xl">📷</span>
-                          <span className="text-[10px] font-bold text-[#c49a62] mt-1">Chụp ảnh mặt trước</span>
+                          <span className="text-[10px] font-bold text-[#c49a62] mt-1">Mô phỏng mặt trước</span>
                         </button>
                       ) : (
                         <div className="p-2 bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold rounded flex items-center justify-between">
                           <span>CCCD_Front.jpg</span>
-                          <span>✓ Đã tải</span>
+                          <span>✓ Mẫu</span>
                         </div>
                       )}
                     </div>
@@ -1136,16 +913,16 @@ export default function SalesDashboard() {
                           className="w-full bg-[#faf8f5] border border-[#ebdcb9] hover:border-[#c49a62]/40 rounded-xl py-4 flex flex-col items-center justify-center text-slate-500 transition"
                         >
                           <span className="text-xl">📷</span>
-                          <span className="text-[10px] font-bold text-[#c49a62] mt-1">Chụp ảnh mặt sau</span>
+                          <span className="text-[10px] font-bold text-[#c49a62] mt-1">Mô phỏng mặt sau</span>
                         </button>
                       ) : (
                         <div className="p-2 bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold rounded flex items-center justify-between">
                           <span>CCCD_Back.jpg</span>
-                          <span>✓ Đã tải</span>
+                          <span>✓ Mẫu</span>
                         </div>
                       )}
                     </div>
-                  </div>
+                  </div>}
                 </div>
 
               </div>

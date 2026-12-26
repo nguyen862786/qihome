@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useBrowserRecord } from '@/components/useBrowserRecord';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -8,7 +9,7 @@ import {
   OPPEIN_SYSTEM_LABELS,
   OPPEIN_FACTORY_HUBS,
 } from '@/data/oppeinCatalog';
-import { dbFetchOppeinCatalog, dbCreateLogisticsShipment } from '@/lib/dbService';
+import { dbFetchOppeinCatalog } from '@/lib/dbService';
 import { buildFactoryBomCadPayload, downloadBomCadJson } from '@/lib/exportSpecs';
 
 const INITIAL_OEM_ORDERS = [
@@ -34,10 +35,16 @@ const INITIAL_OEM_ORDERS = [
 
 export default function ArchitectPartnerPortal() {
   const router = useRouter();
-  const [profile, setProfile] = useState(null);
+  const profile = useBrowserRecord() || {
+        name: 'KTS. Nguyễn Văn Minh — M-Arch Studio (Demo)',
+        role: 'architect_partner',
+        company_name: 'M-Arch Design & Build Studio',
+        affiliate_code: 'ARC-MINH88',
+      };
   const [activeTab, setActiveTab] = useState('library_3d'); // 'library_3d' | 'oem_order' | 'rebates'
 
   const [catalog, setCatalog] = useState(OPPEIN_CATALOG_ITEMS);
+  const [query, setQuery] = useState('');
   const [systemFilter, setSystemFilter] = useState('All');
 
   // OEM/ODM Draft Builder
@@ -51,18 +58,7 @@ export default function ArchitectPartnerPortal() {
   const [oemOrders, setOemOrders] = useState(INITIAL_OEM_ORDERS);
 
   useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (stored) {
-      setProfile(JSON.parse(stored));
-    } else {
-      setProfile({
-        name: 'KTS. Nguyễn Văn Minh — M-Arch Studio (Demo)',
-        role: 'architect_partner',
-        company_name: 'M-Arch Design & Build Studio',
-        affiliate_code: 'ARC-MINH88',
-      });
-    }
-    dbFetchOppeinCatalog().then((data) => setCatalog(data));
+    dbFetchOppeinCatalog().then(data => setCatalog(data.filter(row => row.is_active !== false && row.isActive !== false)));
   }, []);
 
   const toggleOemSku = (sku) => {
@@ -87,14 +83,21 @@ export default function ArchitectPartnerPortal() {
   const rebateRate = draftGross >= 800000000 ? 0.15 : draftGross >= 300000000 ? 0.125 : 0.1;
 
   const handleDownload3dModel = (item) => {
-    if (navigator.clipboard) navigator.clipboard.writeText(item.cad_3d_url);
-    alert(
-      `📐 Đã sao chép & kích hoạt đường dẫn tải File 3D/CAD Cloud OPPEIN!\n- Mã SKU: ${item.sku}\n- File CAD/BIM: ${item.cad_3d_url}\n- Kích thước chuẩn: ${item.dimensions_mm}\n- Tiêu chuẩn cốt ván: Formaldehyde ${item.formaldehyde_standard}`
-    );
+    downloadBomCadJson({
+      projectCode: item.sku,
+      sample: true,
+      sku: item.sku,
+      name: item.name,
+      oppein_system: item.oppein_system,
+      factory_origin: item.factory_origin,
+      dimensions_mm: item.dimensions_mm,
+      module_count: item.module_count,
+      cad_3d_url: item.cad_3d_url,
+    });
   };
 
   const handleExportOemCadSpec = () => {
-    const code = 'OEM-ARC-' + Date.now().toString().slice(-5);
+    const code = 'OEM-ARC-' + crypto.randomUUID().slice(0, 8);
     const payload = buildFactoryBomCadPayload({
       projectCode: code,
       clientName: profile?.company_name || profile?.name,
@@ -105,21 +108,13 @@ export default function ArchitectPartnerPortal() {
     downloadBomCadJson(payload);
   };
 
-  const handlePushOemOrder = async (e) => {
+  const handlePushOemOrder = (e) => {
     e.preventDefault();
     if (selectedLines.length === 0) {
       alert('Vui lòng chọn ít nhất 1 mã SKU từ thư viện 3D OPPEIN trước khi đẩy đơn OEM/ODM.');
       return;
     }
-    const orderCode = 'OEM-OPP-' + Date.now().toString().slice(-5);
-    await dbCreateLogisticsShipment({
-      projectCode: orderCode,
-      factory_location: oemFactory,
-      packing_list_count: draftPackages,
-      scanned_packages: 0,
-      supply_stage: 'design_locked',
-    });
-
+    const orderCode = 'OEM-OPP-' + crypto.randomUUID().slice(0, 8);
     const created = {
       code: orderCode,
       projectName: oemProjectName,
@@ -127,17 +122,15 @@ export default function ArchitectPartnerPortal() {
       packages: draftPackages,
       grossValue: draftGross,
       rebateRate,
-      stage: `Đã truyền BOM/CAD sang Nhà máy OPPEIN ${oemFactory} (design_locked)`,
+      stage: `Bản nháp BOM/CAD · ${oemFactory} (design_locked)`,
     };
     setOemOrders([created, ...oemOrders]);
     setActiveTab('rebates');
-    alert(
-      `🚀 Đã đẩy đơn đặt hàng OEM/ODM [${orderCode}] thẳng sang Nhà máy AI OPPEIN ${oemFactory}!\n- Tổng số kiện Flat-pack QR: ${draftPackages} kiện\n- Chiết khấu KTS/Đối tác (${(rebateRate * 100).toFixed(1)}%): ${Math.round(draftGross * rebateRate).toLocaleString('vi-VN')}đ`
-    );
   };
 
   const filteredCatalog = catalog.filter(
-    (item) => systemFilter === 'All' || item.oppein_system === systemFilter
+    (item) => (systemFilter === 'All' || item.oppein_system === systemFilter)
+      && [item.sku, item.name, item.dimensions_mm].join(' ').toLowerCase().includes(query.trim().toLowerCase())
   );
 
   const totalHistoricalRebate = oemOrders.reduce(
@@ -148,7 +141,7 @@ export default function ArchitectPartnerPortal() {
   return (
     <div className="min-h-screen bg-[#faf8f5] text-slate-800 flex flex-col md:flex-row">
       {/* Sidebar */}
-      <aside className="w-full md:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col text-white">
+      <aside className="w-full shrink-0 md:w-56 xl:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col text-white">
         <div className="p-6 border-b border-[#262832] flex items-center space-x-3">
           <Link href="/" className="font-bold text-2xl text-[#c49a62] bg-[#c49a62]/10 border border-[#c49a62]/30 px-2.5 py-0.5 rounded-xl">
             Qi
@@ -169,7 +162,7 @@ export default function ArchitectPartnerPortal() {
         <nav className="flex-1 p-4 space-y-2">
           {[
             { id: 'library_3d', icon: '📐', label: 'Kho Thư Viện 3D / CAD OPPEIN' },
-            { id: 'oem_order', icon: '🏭', label: `Đẩy Đơn OEM/ODM (${selectedLines.length})` },
+            { id: 'oem_order', icon: '🏭', label: `Đơn nháp OEM/ODM (${selectedLines.length})` },
             { id: 'rebates', icon: '💎', label: 'Chiết Khấu & Lịch Sử Đơn' },
           ].map((t) => (
             <button
@@ -199,20 +192,27 @@ export default function ArchitectPartnerPortal() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col">
-        <header className="h-16 border-b border-[#ebdcb9] bg-white px-6 sm:px-8 flex items-center justify-between">
+      <div className="min-w-0 flex-1 flex flex-col">
+        <header className="min-h-16 gap-3 py-3 flex-wrap border-b border-[#ebdcb9] bg-white px-6 sm:px-8 flex items-center justify-between">
           <h1 className="font-extrabold text-sm text-slate-900">
-            Cổng Kiến Trúc Sư & Công Ty Nội Thất Liên Kết — Đặt Hàng OEM/ODM Trực Tiếp Nhà Máy OPPEIN
+            Asset Hub 3D/CAD · Kiến trúc sư
           </h1>
           <span className="text-[10px] font-extrabold uppercase bg-[#14151b] text-[#f5d7a1] px-3 py-1 rounded-lg">
-            Hạng Platinum B2B: Chiết khấu 10% – 15%
+            Đơn mẫu · Chỉ lưu trong phiên
           </span>
         </header>
 
-        <main className="p-6 sm:p-8 space-y-6 flex-1">
+        <main className="p-4 lg:p-8 space-y-6 flex-1">
           {/* TAB 1: 3D/CAD SKU Library */}
           {activeTab === 'library_3d' && (
             <div className="space-y-5">
+              <div className="flex flex-wrap items-center gap-4">
+                <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+                  aria-label="Tìm tài nguyên" placeholder="Tìm theo SKU, tên hoặc kích thước"
+                  className="w-full max-w-md rounded-xl border border-stone-300 bg-white p-3 text-sm" />
+                <span role="status" className="text-sm">{filteredCatalog.length} sản phẩm</span>
+              </div>
+              <p className="text-sm text-stone-600">Tải thông số mẫu dạng JSON để đối chiếu kích thước. Tệp DWG gốc chưa kết nối.</p>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {Object.entries(OPPEIN_SYSTEM_LABELS).map(([key, label]) => (
@@ -233,11 +233,12 @@ export default function ArchitectPartnerPortal() {
                   onClick={() => setActiveTab('oem_order')}
                   className="bg-[#14151b] text-[#f5d7a1] font-bold text-xs px-4 py-2 rounded-xl"
                 >
-                  Chuyển sang Đẩy Đơn OEM/ODM ({selectedLines.length} mã) ➔
+                  Chuyển sang Đơn nháp OEM/ODM ({selectedLines.length} mã) ➔
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {!filteredCatalog.length && <button className="underline" onClick={() => { setQuery(''); setSystemFilter('All'); }}>Xóa bộ lọc</button>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
                 {filteredCatalog.map((item) => {
                   const selected = Boolean(oemItems[item.sku]);
                   return (
@@ -277,7 +278,7 @@ export default function ArchitectPartnerPortal() {
                             onClick={() => handleDownload3dModel(item)}
                             className="flex-1 bg-[#faf8f5] hover:bg-slate-100 border border-[#ebdcb9] text-slate-800 font-bold py-2 rounded-xl text-[10px]"
                           >
-                            ⬇ Tải 3D/CAD (.DWG)
+                            Tải thông số JSON
                           </button>
                           <button
                             onClick={() => toggleOemSku(item.sku)}
@@ -384,7 +385,7 @@ export default function ArchitectPartnerPortal() {
                     type="submit"
                     className="bg-[#c49a62] hover:bg-[#b08752] text-white font-extrabold px-5 py-3 rounded-xl shadow-lg"
                   >
-                    🚀 Đẩy Đơn Sang Nhà Máy OPPEIN
+                    Lưu đơn mẫu
                   </button>
                 </div>
               </div>
@@ -414,8 +415,8 @@ export default function ArchitectPartnerPortal() {
                 </div>
               </div>
 
-              <div className="bg-white border border-[#ebdcb9] rounded-2xl overflow-hidden shadow-sm">
-                <table className="w-full text-left text-xs border-collapse">
+              <div className="bg-white border border-[#ebdcb9] rounded-2xl overflow-x-auto shadow-sm">
+                <table className="min-w-[680px] w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-[#faf8f5] border-b border-[#ebdcb9] text-slate-500 uppercase text-[10px]">
                       <th className="py-3 px-4">Mã Lệnh OEM</th>

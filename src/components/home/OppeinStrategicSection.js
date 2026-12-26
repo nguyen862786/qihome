@@ -18,7 +18,7 @@ export default function OppeinStrategicSection() {
   return (
     <div className="space-y-16 pt-14">
       {/* KHỐI 1: 3 TRỤ CỘT DỊCH VỤ TRỌNG TÂM */}
-      <section id="he-sinh-thai" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+      <section id="he-sinh-thai" className="scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         <div className="max-w-3xl">
           <span className="text-xs font-semibold uppercase tracking-wider text-[#c49a62]">
             Mô hình Cung ứng &amp; Hợp tác
@@ -57,7 +57,7 @@ export default function OppeinStrategicSection() {
                 </button>
                 {showResidentInfo && (
                   <div className="mt-2 bg-[#faf8f5] border border-[#ebdcb9] rounded-xl p-3 text-xs text-slate-600 leading-relaxed">
-                    Khách hàng thuộc các phân khu đối tác (như Vinhomes Hậu Nghĩa, Hóc Môn, Cần Giờ) có thể chọn gói cư dân trong mục <strong>Giỏ hàng BOQ</strong> bên dưới để tự động tính mức hỗ trợ hoàn thiện 6% theo chính sách từng dự án.
+                    Chọn khu đô thị trong <strong>Giỏ hàng BOQ</strong> để xem chính sách hỗ trợ dành cho cư dân.
                   </div>
                 )}
               </div>
@@ -142,7 +142,7 @@ export default function OppeinStrategicSection() {
       </section>
 
       {/* KHỐI 2: ĐỐI TÁC SẢN XUẤT CHIẾN LƯỢC: OPPEIN */}
-      <section id="oppein-partner" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section id="oppein-partner" className="scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-white border border-[#ebdcb9] rounded-3xl p-6 sm:p-10 shadow-sm space-y-8">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-100 pb-6">
             <div className="max-w-2xl">

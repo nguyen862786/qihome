@@ -1,10 +1,27 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import Image from 'next/image';
+import { useDashboardProfile } from '@/components/useBrowserRecord';
+import { isSupabaseLive } from '@/lib/dbService';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { OPPEIN_CATALOG_ITEMS } from '@/data/oppeinCatalog';
+import { OPPEIN_CATALOG_ITEMS, OPPEIN_SYSTEM_LABELS } from '@/data/oppeinCatalog';
+
+// Normalize Supabase rows and the legacy browser catalog for the same form.
+function productView(row) {
+  return {
+    ...row,
+    supplier: row.brand ?? row.supplier ?? 'OPPEIN',
+    imageUrl: row.image_url || row.imageUrl || row.image,
+    importPrice: Number(row.import_price ?? row.importPrice ?? 0),
+    listedPrice: Number(row.price ?? row.listedPrice ?? 0),
+    inStockQty: row.in_stock_qty ?? row.inStockQty ?? 0,
+    allowPreOrder: row.allow_pre_order ?? row.allowPreOrder ?? false,
+    preOrderLeadDays: row.lead_time_days ?? row.preOrderLeadDays,
+    isActive: row.is_active ?? row.isActive ?? true,
+  };
+}
 
 // Suppliers list (OPPEIN Strategic Ecosystem V2.0)
 const SUPPLIERS = ['OPPEIN', 'QiPrime', 'Blum', 'Kohler', 'Euroto'];
@@ -26,14 +43,47 @@ const CATEGORIES_L2 = {
   'Vật liệu thô (Sơn/Thạch cao)': ['Sơn nội thất', 'Tấm thạch cao', 'Sơn lót chống thấm']
 };
 
+function localCatalog() {
+  const parsedLocal = JSON.parse(localStorage.getItem('qihome_custom_products') || '[]');
+  // Combine OPPEIN default catalog products with custom local ones for sandbox view
+  const defaultData = OPPEIN_CATALOG_ITEMS.map((item, index) => ({
+    ...item,
+    id: 'c0000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
+    image_url: item.image,
+    import_price: item.importPrice,
+    original_price: item.originalPrice,
+    in_stock_qty: 12,
+    allow_pre_order: true,
+    is_active: true,
+    supplier: item.brand || 'OPPEIN',
+    catL1: 'Đồ gỗ liền tường',
+    catL2: item.oppein_system,
+    listedPrice: item.price,
+    imageUrl: item.image,
+    inStockQty: 12,
+    allowPreOrder: true,
+    preOrderLeadDays: '21 - 28 ngày (Container)',
+    shelfLocation: `Nhà máy OPPEIN ${item.factory_origin}`,
+    isActive: true,
+  }));
+
+  // Merge default and local
+  const merged = [...parsedLocal, ...defaultData.filter(d => !parsedLocal.some(p => p.sku === d.sku))];
+  return merged.map(productView);
+}
+
 export default function AdminProductsDashboard() {
-  const router = useRouter();
-  const [profile, setProfile] = useState(null);
-  const [isLive, setIsLive] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const profile = useDashboardProfile('accounting');
+  return profile && <ProductWorkspace profile={profile} />;
+}
+
+function ProductWorkspace({ profile }) {
+  const [isLive, setIsLive] = useState(isSupabaseLive);
 
   // Products catalog states
-  const [productsList, setProductsList] = useState([]);
+  const [productsList, setProductsList] = useState(() => isLive ? [] : localCatalog());
+  const [system, setSystem] = useState('kitchen_5_systems');
+  const [filter, setFilter] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
   
   // Create / Edit modal states
@@ -51,7 +101,7 @@ export default function AdminProductsDashboard() {
   const [specs, setSpecs] = useState('');
   
   // Media states
-  const [imageUrl, setImageUrl] = useState('/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg');
+  const [imageUrl, setImageUrl] = useState('/images/oppein/hero-kitchens.webp');
   const [mediaGallery, setMediaGallery] = useState([]);
   const [videoUrl, setVideoUrl] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -69,72 +119,22 @@ export default function AdminProductsDashboard() {
   const [shelfLocation, setShelfLocation] = useState('Kệ A1 - Kho Hậu Nghĩa');
   const [isActive, setIsActive] = useState(true);
 
-  // Load Admin Authentication & Products
-  useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (!stored) {
-      router.push('/login');
-      return;
-    }
-    const user = JSON.parse(stored);
-    if (user.role !== 'admin' && user.role !== 'accounting') {
-      router.push('/');
-      return;
-    }
-    setProfile(user);
-    checkConnection();
-  }, [router]);
-
-  // Adjust level 2 category automatically when level 1 changes
-  useEffect(() => {
-    const options = CATEGORIES_L2[catL1] || [];
-    if (options.length > 0) {
-      setCatL2(options[0]);
-    }
-  }, [catL1]);
-
-  const checkConnection = async () => {
-    const isConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && 
-                         !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('your-project-id');
-    setIsLive(isConfigured);
-    loadProducts(isConfigured);
+  const [revision, setRevision] = useState(0);
+  const loadProducts = useLiveDb => {
+    if (useLiveDb) setRevision(value => value + 1);
+    else setProductsList(localCatalog());
   };
 
-  const loadProducts = async (useLiveDb) => {
-    let localSaved = localStorage.getItem('qihome_custom_products');
-    let parsedLocal = localSaved ? JSON.parse(localSaved) : [];
-
-    if (useLiveDb) {
-      try {
-        const { data, error } = await supabase.from('oppein_catalog').select('*');
-        if (!error && data && data.length > 0) {
-          setProductsList(data);
-          return;
-        }
-      } catch (err) {
-        console.warn('Failed querying oppein_catalog table, using storage fallbacks:', err.message);
-      }
-    }
-
-    // Combine OPPEIN default catalog products with custom local ones for sandbox view
-    const defaultData = OPPEIN_CATALOG_ITEMS.map((item) => ({
-      ...item,
-      supplier: item.brand || 'OPPEIN',
-      catL1: 'Đồ gỗ liền tường',
-      catL2: item.oppein_system,
-      listedPrice: item.price,
-      imageUrl: item.image,
-      inStockQty: 12,
-      allowPreOrder: true,
-      preOrderLeadDays: '21 - 28 ngày (Container)',
-      shelfLocation: `Nhà máy OPPEIN ${item.factory_origin}`,
-      isActive: true,
-    }));
-
-    // Merge default and local
-    const merged = [...parsedLocal, ...defaultData.filter(d => !parsedLocal.some(p => p.sku === d.sku))];
-    setProductsList(merged);
-  };
+  useEffect(() => {
+    if (!isLive) return;
+    let active = true;
+    supabase.from('oppein_catalog').select('*').then(({ data, error }) => {
+      if (!active) return;
+      if (error) setIsLive(false);
+      setProductsList(error ? localCatalog() : data.map(productView));
+    });
+    return () => { active = false; };
+  }, [isLive, revision]);
 
   // Dynamic profit margin percentage
   const calculateMargin = () => {
@@ -157,30 +157,32 @@ export default function AdminProductsDashboard() {
     e.preventDefault();
     setDragging(false);
     
-    // Simulate AWS S3 upload link return
-    const randomImg = [
-      '/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg',
-      '/images/cb17520f98fa50444b4d580964fc69e7.jpg',
-      '/images/306d8ed842d197c34447a81976615549.jpg',
-      '/images/1626aee735a6d69aa16af41338600615.jpg'
-    ][Math.floor(Math.random() * 4)];
-
-    setImageUrl(randomImg);
-    setMediaGallery([...mediaGallery, randomImg]);
-    alert('📤 Đã tải tệp lên AWS S3 tại đường dẫn bucket /products thành công!');
+    const file = e.dataTransfer.files[0];
+    if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 500000) {
+      alert('Chọn ảnh JPG, PNG hoặc WebP dưới 500 KB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setImageUrl(reader.result);
+      setMediaGallery(prev => [...prev, reader.result]);
+    };
+    reader.readAsDataURL(file);
   };
 
   // Open creation form
   const handleOpenAddForm = () => {
+    setSystem('kitchen_5_systems');
     setIsEditMode(false);
     setSku('SP-AC-' + Date.now().toString().slice(-4));
     setName('');
     setSupplier(SUPPLIERS[0]);
     setCatL1(CATEGORIES_L1[0]);
+    setCatL2(CATEGORIES_L2[CATEGORIES_L1[0]][0]);
     setDescription('');
     setSpecs('');
-    setImageUrl('/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg');
-    setMediaGallery(['/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg']);
+    setImageUrl('/images/oppein/hero-kitchens.webp');
+    setMediaGallery(['/images/oppein/hero-kitchens.webp']);
     setVideoUrl('');
     setImportPrice(8000000);
     setListedPrice(12000000);
@@ -196,6 +198,7 @@ export default function AdminProductsDashboard() {
 
   // Open edit form
   const handleOpenEditForm = (item) => {
+    setSystem(item.oppein_system || 'kitchen_5_systems');
     setIsEditMode(true);
     setCurrentId(item.id);
     setSku(item.sku);
@@ -205,10 +208,10 @@ export default function AdminProductsDashboard() {
     setCatL2(item.catL2 || '');
     setDescription(item.desc || item.description || '');
     setSpecs(item.specs || '');
-    setImageUrl(item.imageUrl || item.image || '/images/3ba7aecadbb591ec3ea1c15a853362f5.jpg');
+    setImageUrl(item.imageUrl || item.image || '/images/oppein/hero-kitchens.webp');
     setMediaGallery(item.gallery || [item.imageUrl || item.image]);
     setVideoUrl(item.videoUrl || '');
-    setImportPrice(item.importPrice || Math.round(item.price * 0.7));
+    setImportPrice(item.importPrice ?? Math.round(item.price * 0.7));
     setListedPrice(item.listedPrice || item.price || 0);
     setInStockQty(item.inStockQty || 0);
     setAllowPreOrder(item.allowPreOrder || false);
@@ -222,15 +225,24 @@ export default function AdminProductsDashboard() {
 
   // Delete product
   const handleDeleteProduct = async (id, targetSku) => {
-    const confirm = window.confirm(`🗑️ Bạn chắc chắn muốn xóa sản phẩm ${targetSku} khỏi hệ thống?`);
+    const confirm = window.confirm(!isLive && OPPEIN_CATALOG_ITEMS.some(item => item.sku === targetSku)
+      ? `Ẩn sản phẩm mẫu ${targetSku}?` : `Xóa sản phẩm ${targetSku}?`);
     if (!confirm) return;
 
+    if (!isLive && OPPEIN_CATALOG_ITEMS.some(item => item.sku === targetSku)) {
+      const hidden = { ...productsList.find(row => row.id === id), is_active: false, isActive: false };
+      const local = JSON.parse(localStorage.getItem('qihome_custom_products') || '[]');
+      localStorage.setItem('qihome_custom_products', JSON.stringify([hidden, ...local.filter(row => row.sku !== targetSku)]));
+      return loadProducts(false);
+    }
     if (isLive) {
       try {
         const { error } = await supabase.from('oppein_catalog').delete().eq('id', id);
         if (error) throw error;
+        return loadProducts(true);
       } catch (err) {
-        console.warn('DB delete error, processing locally:', err.message);
+        alert('Không thể xóa sản phẩm: ' + err.message);
+        return;
       }
     }
 
@@ -251,9 +263,15 @@ export default function AdminProductsDashboard() {
       return;
     }
 
+    if (!isEditMode && productsList.some(row => row.sku.toLowerCase() === sku.trim().toLowerCase())) {
+      alert('Mã SKU đã tồn tại.');
+      return;
+    }
+    const previous = productsList.find(row => row.id === currentId && isEditMode);
     const payload = {
-      id: isEditMode ? currentId : 'prod-' + Date.now(),
-      sku,
+      ...previous,
+      id: isEditMode ? currentId : crypto.randomUUID(),
+      sku: sku.trim(),
       name,
       supplier,
       catL1,
@@ -276,17 +294,16 @@ export default function AdminProductsDashboard() {
       isActive
     };
 
-    if (isLive) {
-      const dbPayload = {
-        sku,
+    const dbPayload = {
+        sku: payload.sku,
         name,
         brand: supplier || 'OPPEIN',
-        oppein_system: 'kitchen_5_systems',
+        oppein_system: system,
         formaldehyde_standard: '≤ 9mg/100g',
         warranty_years: 5,
         import_price: Number(importPrice),
         price: Number(listedPrice),
-        original_price: Math.round(Number(listedPrice) * 1.18),
+        original_price: previous?.original_price ?? previous?.originalPrice ?? Number(listedPrice),
         unit: uom,
         image_url: imageUrl,
         description,
@@ -296,6 +313,7 @@ export default function AdminProductsDashboard() {
         lead_time_days: preOrderLeadDays,
         is_active: isActive,
       };
+    if (isLive) {
       try {
         if (isEditMode) {
           const { error } = await supabase.from('oppein_catalog').update(dbPayload).eq('id', currentId);
@@ -305,38 +323,46 @@ export default function AdminProductsDashboard() {
           if (error) throw error;
         }
       } catch (err) {
-        console.warn('Supabase oppein_catalog insert error, fallback to local storage:', err.message);
+        alert('Không lưu được sản phẩm: ' + err.message);
+        return;
       }
     }
 
+    if (isLive) {
+      setShowFormModal(false);
+      loadProducts(true);
+      return;
+    }
+    Object.assign(payload, dbPayload);
     // Save to local storage for local sync
     let localSaved = localStorage.getItem('qihome_custom_products');
     let parsedLocal = localSaved ? JSON.parse(localSaved) : [];
     
-    if (isEditMode) {
-      parsedLocal = parsedLocal.map(p => p.id === currentId || p.sku === sku ? payload : p);
-    } else {
-      parsedLocal = [payload, ...parsedLocal];
+    parsedLocal = [payload, ...parsedLocal.filter(p => (!isEditMode || p.id !== currentId) && p.sku !== payload.sku)];
+    try {
+      localStorage.setItem('qihome_custom_products', JSON.stringify(parsedLocal));
+    } catch {
+      alert('Bộ nhớ trình duyệt đã đầy. Hãy dùng ảnh nhỏ hơn.');
+      return;
     }
-    
-    localStorage.setItem('qihome_custom_products', JSON.stringify(parsedLocal));
 
     alert(isEditMode ? 'Cập nhật sản phẩm thành công!' : 'Tạo mới sản phẩm thành công!');
     setShowFormModal(false);
     loadProducts(isLive);
   };
 
-  const filteredProducts = productsList.filter(p => 
+  const filteredProducts = productsList.filter(p =>
+    (filter === 'All' || filter === p.oppein_system) && (
     p.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
     p.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
     (p.supplier && p.supplier.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  ));
 
   return (
     <div className="min-h-screen text-slate-800 flex flex-col md:flex-row relative overflow-hidden bg-[#faf8f5]">
       
       {/* SIDEBAR PANEL */}
-      <aside className="w-full md:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
+      <aside className="w-full shrink-0 md:w-56 xl:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
         <div className="p-6 border-b border-[#262832] flex items-center space-x-3">
           <span className="font-bold text-2xl tracking-wider text-[#c49a62] bg-[#c49a62]/10 border border-[#c49a62]/20 px-2 py-0.5 rounded-xl">Qi</span>
           <span className="font-bold text-base text-white tracking-tight">QiHome.vn</span>
@@ -410,8 +436,8 @@ export default function AdminProductsDashboard() {
       </aside>
 
       {/* CONTENT PANEL */}
-      <div className="flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
-        <header className="h-16 border-b border-[#ebdcb9] bg-white px-8 flex justify-between items-center sticky top-0 z-20">
+      <div className="min-w-0 flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
+        <header className="min-h-16 gap-3 py-3 flex-wrap border-b border-[#ebdcb9] bg-white px-4 lg:px-8 flex justify-between items-center sticky top-0 z-20">
           <h1 className="font-bold text-sm text-slate-800">Quản Lý Danh Mục Sản Phẩm</h1>
           
           <button
@@ -422,8 +448,8 @@ export default function AdminProductsDashboard() {
           </button>
         </header>
 
-        <main className="p-8 space-y-6 flex-1">
-          {/* Top Search Filter */}
+        <main className="p-4 lg:p-8 space-y-6 flex-1">
+          <p className="text-sm text-stone-600">{isLive ? 'Danh mục Supabase' : 'Dữ liệu mẫu · Thay đổi lưu trong trình duyệt'}</p>
           <div className="bg-white border border-[#ebdcb9] rounded-2xl p-4 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
             <div className="relative w-full md:w-80">
               <span className="absolute left-3 top-2 text-slate-400 text-xs">🔍</span>
@@ -435,13 +461,16 @@ export default function AdminProductsDashboard() {
                 className="w-full bg-[#faf8f5] border border-[#ebdcb9] rounded-xl pl-9 pr-4 py-1.5 text-xs text-slate-850 focus:outline-none"
               />
             </div>
+            <select aria-label="Lọc hệ sản phẩm" value={filter} onChange={e => setFilter(e.target.value)} className="max-w-full rounded-lg border border-stone-300 p-2 text-sm">
+              {Object.entries(OPPEIN_SYSTEM_LABELS).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+            </select>
             <span className="text-xs text-slate-500 font-bold">Hiển thị: {filteredProducts.length} sản phẩm</span>
           </div>
 
           {/* Table display */}
           <div className="bg-white border border-[#ebdcb9] rounded-2xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="min-w-[680px] w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-[#ebdcb9] bg-[#faf8f5] text-slate-500 font-semibold uppercase">
                     <th className="py-3 px-4">Ảnh</th>
@@ -470,7 +499,7 @@ export default function AdminProductsDashboard() {
                         <td className="py-3 px-4 text-slate-900">
                           <div>{item.name}</div>
                           <span className="text-[9px] text-[#c49a62] bg-[#c49a62]/10 px-1.5 py-0.5 rounded border border-[#ebdcb9]/40 mt-1 inline-block uppercase font-bold">
-                            {item.catL1} / {item.catL2}
+                            {OPPEIN_SYSTEM_LABELS[item.oppein_system] || item.catL2}
                           </span>
                         </td>
                         <td className="py-3 px-4">{item.supplier}</td>
@@ -515,7 +544,7 @@ export default function AdminProductsDashboard() {
                               onClick={() => handleDeleteProduct(item.id, item.sku)}
                               className="text-xs text-red-500 hover:underline"
                             >
-                              Xóa
+                              {!isLive && OPPEIN_CATALOG_ITEMS.some(row => row.sku === item.sku) ? 'Ẩn' : 'Xóa'}
                             </button>
                           </div>
                         </td>
@@ -574,7 +603,11 @@ export default function AdminProductsDashboard() {
                 </div>
               </div>
 
-              {/* Section 2: Supplier & Category */}
+              <label className="block text-xs font-medium">Hệ sản phẩm OPPEIN
+                <select value={system} onChange={e => setSystem(e.target.value)} className="mt-2 w-full rounded-lg border border-stone-300 p-2">
+                  {Object.entries(OPPEIN_SYSTEM_LABELS).filter(([key]) => key !== 'All').map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+                </select>
+              </label>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Nhà cung cấp (Supplier)</label>
@@ -593,7 +626,10 @@ export default function AdminProductsDashboard() {
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Hạng mục chính (L1)</label>
                   <select
                     value={catL1}
-                    onChange={(e) => setCatL1(e.target.value)}
+                    onChange={e => {
+                      setCatL1(e.target.value);
+                      setCatL2(CATEGORIES_L2[e.target.value]?.[0] || '');
+                    }}
                     className="w-full bg-[#faf8f5] border border-[#ebdcb9] rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none"
                   >
                     {CATEGORIES_L1.map(c => (
@@ -619,7 +655,7 @@ export default function AdminProductsDashboard() {
               {/* Section 3: Media upload S3 drag drop */}
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-                  Quản lý hình ảnh & Media (Kéo thả upload lên AWS S3)
+                  Ảnh sản phẩm
                 </label>
                 <div
                   onDragOver={handleDragOver}
@@ -629,9 +665,9 @@ export default function AdminProductsDashboard() {
                     dragging ? 'border-[#c49a62] bg-[#c49a62]/10' : 'border-[#ebdcb9] bg-[#faf8f5]'
                   }`}
                 >
-                  <div className="text-2xl mb-1">📤</div>
-                  <p className="text-xs text-slate-600">Kéo thả tệp ảnh vào đây để upload lên AWS S3 `/products` bucket</p>
-                  <p className="text-[10px] text-slate-400 mt-1">* Hệ thống giả lập tự tạo URL S3 an toàn</p>
+                  <Image width={180} height={96} unoptimized src={imageUrl || '/images/oppein/hero-kitchens.webp'} alt="Xem trước" className="mx-auto mb-3 h-24 rounded-lg object-cover" />
+                  <p className="text-xs text-slate-600">Thả ảnh JPG, PNG hoặc WebP tại đây</p>
+                  <p className="text-[10px] text-slate-400 mt-1">Xem trước tại trình duyệt · Tối đa 500 KB</p>
                 </div>
                 
                 <div className="grid grid-cols-2 gap-4 mt-3">
@@ -639,7 +675,7 @@ export default function AdminProductsDashboard() {
                     <label className="block text-[9px] uppercase tracking-wider text-slate-400 mb-1">Đường dẫn hình ảnh chính</label>
                     <input
                       type="text"
-                      value={imageUrl}
+                      value={imageUrl.startsWith('data:') ? '' : imageUrl}
                       onChange={(e) => setImageUrl(e.target.value)}
                       className="w-full bg-[#faf8f5] border border-[#ebdcb9] rounded-xl px-3 py-1.5 text-[10px] font-mono focus:outline-none"
                     />

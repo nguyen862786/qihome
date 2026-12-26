@@ -1,14 +1,17 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useBrowserRecord } from '@/components/useBrowserRecord';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import ContainerTrackingTimeline from '@/components/logistics/ContainerTrackingTimeline';
-import { dbFetchLogisticsByProject, dbScanContainerPackage } from '@/lib/dbService';
+import { dbFetchLogisticsByProject, isSupabaseLive } from '@/lib/dbService';
 
 // Mock client project details
+import { MOCK_CONTAINER_TRACKING, SUPPLY_STAGE_META } from '@/data/oppeinCatalog';
+
 const MOCK_PROJECT = {
+  id: 'a0000000-0000-4000-8000-000000000001',
   projectCode: 'HĐ-HAUNGHIA-001',
   clientName: 'Phan Văn Trị',
   vinhomesBlock: 'Tòa Golden Silk (Phân khu 1)',
@@ -17,7 +20,7 @@ const MOCK_PROJECT = {
   status: 'in_production',
   dateSigned: '10/07/2026',
   kTSName: 'Nguyễn Văn Minh (Senior Architect)',
-  handoverDate: '2026-10-15',
+  handoverDate: '2027-01-15',
   vinSubsidy: 300000000, // 6% of 5.0 Billion VND house value
   paidAmount: 15000000, // 30% of remaining 50M
   nextPaymentAmount: 15000000, // 30% of remaining 50M
@@ -27,7 +30,7 @@ const MOCK_PROJECT = {
 const MOCK_REPORTS = [
   {
     id: 'rep-1',
-    title: 'Quét QR kiểm đếm 14/38 kiện Flat-pack hệ tủ bếp OPPEIN Starmoon',
+    title: 'Đối chiếu danh sách kiện tủ bếp OPPEIN Starmoon',
     date: '26/12/2026',
     image: '/images/oppein/hero-kitchens.webp',
     status: 'QC_PASSED',
@@ -51,24 +54,35 @@ const MOCK_REPORTS = [
   }
 ];
 
+function demoShipment() {
+  const { projectCode, ...row } = MOCK_CONTAINER_TRACKING;
+  return { ...row, project_id: MOCK_PROJECT.id, scanned_packages: 0 };
+}
+
 export default function ClientDashboard() {
-  const router = useRouter();
+  const session = useBrowserRecord('qihome_client_project');
+  if (session === undefined) return null;
+  return <ClientWorkspace initialProject={session} />;
+}
+
+function ClientWorkspace({ initialProject }) {
+  const initialDemo = initialProject?.projectCode === MOCK_PROJECT.projectCode;
   
   // Auth state
   const [contractCode, setContractCode] = useState('');
   const [password, setPassword] = useState('');
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(Boolean(initialProject));
   const [loginError, setLoginError] = useState('');
   const [loading, setLoading] = useState(false);
 
   // Dashboard state
-  const [project, setProject] = useState(null);
-  const [logistics, setLogistics] = useState(null);
-  const [reports, setReports] = useState([]);
+  const [project, setProject] = useState(initialProject);
+  const [logistics, setLogistics] = useState(initialDemo ? demoShipment : null);
+  const [reports, setReports] = useState(initialDemo ? MOCK_REPORTS : []);
   const [activeTab, setActiveTab] = useState('timeline'); // 'timeline' | 'finance' | 'collab' | 'loyalty' | 'referral' | 'review'
   
   // Live connection check
-  const [isLive, setIsLive] = useState(false);
+  const isLive = isSupabaseLive();
 
   // Chat/Collaboration state
   const [messages, setMessages] = useState([
@@ -82,35 +96,22 @@ export default function ClientDashboard() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
 
-  // Hydrate login session
+  const demo = project?.projectCode === MOCK_PROJECT.projectCode;
   useEffect(() => {
-    const session = localStorage.getItem('qihome_client_project');
-    if (session) {
-      const data = JSON.parse(session);
-      setProject(data);
-      setIsLoggedIn(true);
-      setReports(MOCK_REPORTS);
-      dbFetchLogisticsByProject(data.id, data.projectCode).then(({ data: ship }) => setLogistics(ship));
+    let active = true;
+    if (!demo && project?.id) {
+      dbFetchLogisticsByProject(project.id, project.projectCode).then(({ data, isLive }) => {
+        if (active && isLive && data?.project_id === project.id) setLogistics(data);
+      });
     }
-    checkDatabaseConnection();
-  }, []);
+    return () => { active = false; };
+  }, [project, demo]);
 
-  useEffect(() => {
-    if (project) {
-      dbFetchLogisticsByProject(project.id, project.projectCode).then(({ data: ship }) => setLogistics(ship));
-    }
-  }, [project]);
-
-  const handleScanQrPackage = async () => {
-    if (!logistics) return;
-    const { data: updated } = await dbScanContainerPackage(logistics, 1);
-    if (updated) setLogistics(updated);
-  };
-
-  const checkDatabaseConnection = () => {
-    const isConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && 
-                         !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('your-project-id');
-    setIsLive(isConfigured);
+  const handleScanQrPackage = () => {
+    setLogistics(row => ({
+      ...row,
+      scanned_packages: Math.min(row.scanned_packages + 1, row.packing_list_count),
+    }));
   };
 
   // Handle client sign-in
@@ -122,6 +123,7 @@ export default function ClientDashboard() {
     if (contractCode.toUpperCase() === 'HĐ-HAUNGHIA-001' && password === '123456') {
       setTimeout(() => {
         localStorage.setItem('qihome_client_project', JSON.stringify(MOCK_PROJECT));
+        setLogistics(demoShipment());
         setProject(MOCK_PROJECT);
         setReports(MOCK_REPORTS);
         setIsLoggedIn(true);
@@ -141,6 +143,7 @@ export default function ClientDashboard() {
             setLoginError('Không tìm thấy Mã hợp đồng này trên hệ thống database.');
           } else {
             const mapped = {
+              id: data.id,
               projectCode: data.project_code,
               clientName: data.client_name,
               vinhomesBlock: data.vinhomes_block,
@@ -171,12 +174,12 @@ export default function ClientDashboard() {
                 id: r.id,
                 title: r.checklist_item || 'Báo cáo hiện trường',
                 date: new Date(r.created_at).toLocaleDateString('vi-VN'),
-                image: r.photo_url || '/images/cb17520f98fa50444b4d580964fc69e7.jpg',
+                image: r.photo_url,
                 status: 'QC_PASSED',
                 details: r.geo_coords ? `Địa chỉ tọa độ: ${r.geo_coords}` : 'Báo cáo tiến độ thợ thi công.'
               })));
             } else {
-              setReports(MOCK_REPORTS);
+              setReports([]);
             }
           }
         } catch (err) {
@@ -196,7 +199,9 @@ export default function ClientDashboard() {
   const handleLogout = () => {
     localStorage.removeItem('qihome_client_project');
     setIsLoggedIn(false);
+    setReports([]);
     setProject(null);
+    setLogistics(null);
   };
 
   // Submit urgent request to site manager
@@ -241,7 +246,7 @@ export default function ClientDashboard() {
   // Calculate days remaining to expected handover
   const getDaysLeft = () => {
     if (!project) return 0;
-    const today = new Date('2026-07-13'); // Baseline matching current local metadata context
+    const today = new Date();
     const end = new Date(project.handoverDate);
     const diff = end - today;
     return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
@@ -335,7 +340,7 @@ export default function ClientDashboard() {
     <div className="min-h-screen text-slate-800 flex flex-col md:flex-row relative overflow-hidden bg-[#faf8f5]">
       
       {/* LEFT SIDEBAR PANEL */}
-      <aside className="w-full md:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
+      <aside className="w-full shrink-0 md:w-56 xl:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col z-10 relative">
         <div className="p-6 border-b border-[#262832] flex items-center space-x-3">
           <span className="font-bold text-2xl tracking-wider text-[#c49a62] bg-[#c49a62]/10 border border-[#c49a62]/20 px-2 py-0.5 rounded-xl">Qi</span>
           <span className="font-bold text-base text-white tracking-tight">QiHome.vn</span>
@@ -443,8 +448,8 @@ export default function ClientDashboard() {
       </aside>
 
       {/* RIGHT CONTENT PANEL */}
-      <div className="flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
-        <header className="h-16 border-b border-[#ebdcb9] bg-white px-8 flex justify-between items-center sticky top-0 z-20">
+      <div className="min-w-0 flex-1 flex flex-col min-h-screen overflow-y-auto z-10 relative">
+        <header className="min-h-16 gap-3 py-3 flex-wrap border-b border-[#ebdcb9] bg-white px-4 lg:px-8 flex justify-between items-center sticky top-0 z-20">
           <div className="flex items-center space-x-3">
             <h1 className="font-bold text-sm text-slate-800">Cổng Tra Cứu Dự Án Cư Dân</h1>
           </div>
@@ -455,7 +460,7 @@ export default function ClientDashboard() {
           </div>
         </header>
 
-        <main className="p-8 space-y-6 flex-1">
+        <main className="p-4 lg:p-8 space-y-6 flex-1">
 
           {/* Project Details Overview Card */}
           <div className="bg-white border border-[#ebdcb9] rounded-2xl p-5 shadow-sm grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
@@ -480,9 +485,19 @@ export default function ClientDashboard() {
           {/* TAB 1: Cross-Border Container Tracking & Site Assembly Feed */}
           {activeTab === 'timeline' && (
             <div className="space-y-8">
+              {demo && logistics && (
+                <label className="flex flex-wrap items-center justify-between gap-3 text-sm font-medium">
+                  Dữ liệu mẫu · Xem trước tiến độ
+                  <select className="rounded-lg border border-stone-300 bg-white p-2 max-w-full"
+                    value={logistics.supply_stage}
+                    onChange={e => setLogistics({ ...logistics, supply_stage: e.target.value, scanned_packages: 0 })}>
+                    {SUPPLY_STAGE_META.map(stage => <option key={stage.key} value={stage.key}>{stage.step}. {stage.title}</option>)}
+                  </select>
+                </label>
+              )}
               <ContainerTrackingTimeline
                 tracking={logistics}
-                onScanPackage={handleScanQrPackage}
+                onScanPackage={demo && logistics?.supply_stage === 'site_assembly' ? handleScanQrPackage : undefined}
               />
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -491,7 +506,7 @@ export default function ClientDashboard() {
               <div className="lg:col-span-8 space-y-6">
                 <div className="bg-white border border-[#ebdcb9] rounded-2xl p-6 shadow-sm space-y-6">
                   <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">
-                    📈 Nhật ký nghiệm thu hiện trường thực tế
+                    {demo ? 'Nhật ký kiểm tra mẫu' : 'Nhật ký nghiệm thu hiện trường'}
                   </h3>
 
                   <div className="space-y-8 relative before:absolute before:left-6 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#ebdcb9]/60">
@@ -515,7 +530,7 @@ export default function ClientDashboard() {
                         {/* Large site photos */}
                         <div className="w-full max-w-md h-56 rounded-xl overflow-hidden border border-[#ebdcb9] shadow-sm">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={rep.image} alt={rep.title} className="w-full h-full object-cover" />
+                          {rep.image ? <img src={rep.image} alt={rep.title} className="w-full h-full object-cover" /> : <span>Chưa có ảnh hiện trường</span>}
                         </div>
                       </div>
                     ))}
@@ -570,7 +585,7 @@ export default function ClientDashboard() {
                   </div>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
+                    <table className="min-w-[680px] w-full text-left text-xs border-collapse">
                       <thead>
                         <tr className="border-b border-[#ebdcb9] text-slate-500 font-semibold uppercase">
                           <th className="py-3 px-2">Đợt Thanh Toán</th>
@@ -644,7 +659,7 @@ export default function ClientDashboard() {
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-700">4. Bàn giao chìa khóa:</span>
-                      <span className="text-slate-400">Dự kiến 15/10</span>
+                      <span className="text-slate-400">{new Date(project.handoverDate).toLocaleDateString('vi-VN')}</span>
                     </div>
                   </div>
                 </div>
@@ -918,7 +933,7 @@ export default function ClientDashboard() {
                         <div className="text-[8px] uppercase tracking-wider">Th7</div>
                       </div>
                       <div>
-                        <strong className="text-slate-850 hover:underline cursor-pointer">Workshop "Nghệ thuật thắp sáng không gian sống"</strong>
+                        <strong className="text-slate-850 hover:underline cursor-pointer">Workshop “Nghệ thuật thắp sáng không gian sống”</strong>
                         <p className="text-[10px] text-slate-550 leading-relaxed mt-0.5">Tổ chức tại Showroom Hậu Nghĩa 1000m² - Chia sẻ kinh nghiệm phối màu đèn trang trí bởi KTS đầu ngành.</p>
                       </div>
                     </div>

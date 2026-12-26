@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useBrowserRecord } from '@/components/useBrowserRecord';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import ContainerTrackingTimeline from '@/components/logistics/ContainerTrackingTimeline';
 import { SHOWROOM_SAMPLE_KITS, OPPEIN_FACTORY_HUBS } from '@/data/oppeinCatalog';
-import { dbCreateLogisticsShipment } from '@/lib/dbService';
+
 
 const INITIAL_LOCAL_LEADS = [
   {
@@ -39,11 +40,12 @@ const INITIAL_LOCAL_LEADS = [
 
 const INITIAL_PROVINCE_CONTAINERS = [
   {
-    id: 'shw-cont-1',
+    id: 'b0000000-0000-4000-8000-000000000001',
+    project_id: 'a0000000-0000-4000-8000-000000000002',
     factory_location: 'Quảng Châu',
     container_code: 'MSCU-904118-3',
     packing_list_count: 92,
-    scanned_packages: 35,
+    scanned_packages: 0,
     supply_stage: 'customs_vietnam',
     etd_china: '2026-12-19',
     eta_vietnam: '2026-12-28',
@@ -51,7 +53,8 @@ const INITIAL_PROVINCE_CONTAINERS = [
     destinationProvince: 'Kho Showroom Long An & Bình Dương',
   },
   {
-    id: 'shw-cont-2',
+    id: 'b0000000-0000-4000-8000-000000000002',
+    project_id: 'a0000000-0000-4000-8000-000000000003',
     factory_location: 'Thanh Viên',
     container_code: 'COSU-718320-9',
     packing_list_count: 110,
@@ -66,9 +69,15 @@ const INITIAL_PROVINCE_CONTAINERS = [
 
 export default function ShowroomPartnerPortal() {
   const router = useRouter();
-  const [profile, setProfile] = useState(null);
+  const profile = useBrowserRecord() || {
+        name: 'Showroom OPPEIN Long An & Bình Dương (Demo)',
+        role: 'showroom_partner',
+        partner_region: 'Cụm Miền Đông & Tây Nam Bộ',
+        affiliate_code: 'SHW-SOUTH01',
+      };
   const [activeTab, setActiveTab] = useState('leads'); // 'leads' | 'containers' | 'samples'
 
+  const [query, setQuery] = useState('');
   const [leads, setLeads] = useState(INITIAL_LOCAL_LEADS);
   const [containers, setContainers] = useState(INITIAL_PROVINCE_CONTAINERS);
   const [selectedContainerIdx, setSelectedContainerIdx] = useState(0);
@@ -77,26 +86,14 @@ export default function ShowroomPartnerPortal() {
   const [newLeadAddr, setNewLeadAddr] = useState('');
   const [newLeadVal, setNewLeadVal] = useState(180000000);
 
-  useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (stored) {
-      setProfile(JSON.parse(stored));
-    } else {
-      setProfile({
-        name: 'Showroom OPPEIN Long An & Bình Dương (Demo)',
-        role: 'showroom_partner',
-        partner_region: 'Cụm Miền Đông & Tây Nam Bộ',
-        affiliate_code: 'SHW-SOUTH01',
-      });
-    }
-  }, []);
+
 
   const handleAddLocalLead = (e) => {
     e.preventDefault();
     if (!newLeadName.trim()) return;
     const val = Number(newLeadVal) || 150000000;
     const created = {
-      code: 'SHW-LOC-' + Date.now().toString().slice(-4),
+      code: 'SHW-LOC-' + crypto.randomUUID().slice(0, 8),
       client: newLeadName.trim(),
       address: newLeadAddr.trim() || 'Khách hàng khu vực tỉnh',
       packageName: 'Cấu hình AI Studio OPPEIN 5 Hệ Thống',
@@ -105,14 +102,16 @@ export default function ShowroomPartnerPortal() {
       stage: 'Mới tiếp nhận tại Showroom',
     };
     setLeads([created, ...leads]);
+    setQuery('');
     setNewLeadName('');
     setNewLeadAddr('');
   };
 
-  const handleOrderSampleKit = async (kit) => {
-    const shipmentCode = `OPPN-KIT-${Date.now().toString().slice(-4)}`;
-    const { data } = await dbCreateLogisticsShipment({
-      projectCode: kit.kitCode,
+  const handleOrderSampleKit = (kit) => {
+    const shipmentCode = `OPPN-KIT-${crypto.randomUUID().slice(0, 8)}`;
+    const newCont = {
+      id: crypto.randomUUID(),
+      project_id: crypto.randomUUID(),
       factory_location: kit.factory,
       container_code: shipmentCode,
       packing_list_count: kit.packages,
@@ -121,27 +120,23 @@ export default function ShowroomPartnerPortal() {
       etd_china: '2027-01-08',
       eta_vietnam: '2027-01-18',
       installation_date: '2027-01-22',
-    });
 
-    const newCont = {
-      ...data,
       destinationProvince: `${profile?.partner_region || 'Showroom Tỉnh'} (Mẫu trưng bày ${kit.kitCode})`,
     };
     setContainers([newCont, ...containers]);
     setSelectedContainerIdx(0);
     setActiveTab('containers');
-    alert(
-      `🎉 Đã phát lệnh đặt [${kit.name}] gửi Nhà máy OPPEIN ${kit.factory}!\n- Giá ưu đãi nhượng quyền (-40%): ${kit.franchisePrice.toLocaleString('vi-VN')}đ\n- Mã Container ghép chuyến: ${shipmentCode} (${kit.packages} kiện Flat-pack QR)`
-    );
   };
 
+  const matches = leads.filter(row => [row.code, row.client, row.address, row.stage]
+    .join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const totalRetail = leads.reduce((s, l) => s + l.retailAmount, 0);
   const totalMargin = leads.reduce((s, l) => s + l.wholesaleMargin, 0);
 
   return (
     <div className="min-h-screen bg-[#faf8f5] text-slate-800 flex flex-col md:flex-row">
       {/* Sidebar */}
-      <aside className="w-full md:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col text-white">
+      <aside className="w-full shrink-0 md:w-56 xl:w-64 bg-[#14151b] border-r border-[#262832] flex flex-col text-white">
         <div className="p-6 border-b border-[#262832] flex items-center space-x-3">
           <Link href="/" className="font-bold text-2xl text-[#c49a62] bg-[#c49a62]/10 border border-[#c49a62]/30 px-2.5 py-0.5 rounded-xl">
             Qi
@@ -192,19 +187,19 @@ export default function ShowroomPartnerPortal() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col">
-        <header className="h-16 border-b border-[#ebdcb9] bg-white px-6 sm:px-8 flex items-center justify-between">
+      <div className="min-w-0 flex-1 flex flex-col">
+        <header className="min-h-16 gap-3 py-3 flex-wrap border-b border-[#ebdcb9] bg-white px-6 sm:px-8 flex items-center justify-between">
           <h1 className="font-extrabold text-sm text-slate-900">
-            Cổng Quản Trị Đại Lý & Showroom Nhượng Quyền Tỉnh (OPPEIN Vietnam Network)
+            Quản lý showroom · Dữ liệu mẫu
           </h1>
           <span className="text-[10px] font-extrabold uppercase bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 px-3 py-1 rounded-lg">
-            Chiết khấu Đại lý: 24% · Hỗ trợ Mẫu: 40%
+            Chỉ lưu trong phiên · Không gửi đơn thật
           </span>
         </header>
 
-        <main className="p-6 sm:p-8 space-y-6 flex-1">
+        <main className="p-4 lg:p-8 space-y-6 flex-1">
           {/* KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className="bg-white border border-[#ebdcb9] rounded-2xl p-4">
               <span className="text-[10px] uppercase font-bold text-slate-400">Doanh số bán lẻ khu vực</span>
               <div className="text-base font-black text-slate-900 mt-1">{totalRetail.toLocaleString('vi-VN')}đ</div>
@@ -228,7 +223,7 @@ export default function ShowroomPartnerPortal() {
             <div className="space-y-6">
               <form
                 onSubmit={handleAddLocalLead}
-                className="bg-white border border-[#ebdcb9] rounded-2xl p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+                className="bg-white border border-[#ebdcb9] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-end"
               >
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Tên khách địa phương</label>
@@ -267,9 +262,15 @@ export default function ShowroomPartnerPortal() {
                   + Tạo Hồ Sơ Khách Tỉnh
                 </button>
               </form>
+              <div className="flex flex-wrap items-center gap-3">
+                <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+                  aria-label="Tìm khách hàng" placeholder="Tìm khách, địa chỉ, mã đơn hoặc trạng thái"
+                  className="w-full max-w-md rounded-xl border border-stone-300 bg-white p-3 text-sm" />
+                <span role="status" className="text-sm">{matches.length} / {leads.length} khách hàng</span>
+              </div>
 
-              <div className="bg-white border border-[#ebdcb9] rounded-2xl overflow-hidden shadow-sm">
-                <table className="w-full text-left text-xs border-collapse">
+              <div className="bg-white border border-[#ebdcb9] rounded-2xl overflow-x-auto shadow-sm">
+                <table className="min-w-[680px] w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-[#faf8f5] border-b border-[#ebdcb9] text-slate-500 uppercase text-[10px]">
                       <th className="py-3 px-4">Mã Đơn Tỉnh</th>
@@ -281,7 +282,7 @@ export default function ShowroomPartnerPortal() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {leads.map((item) => (
+                    {matches.map((item) => (
                       <tr key={item.code}>
                         <td className="py-3 px-4 font-mono font-bold text-slate-500">{item.code}</td>
                         <td className="py-3 px-4">
@@ -325,6 +326,7 @@ export default function ShowroomPartnerPortal() {
                 ))}
               </div>
 
+              <p className="font-medium text-sm">{containers[selectedContainerIdx].destinationProvince}</p>
               <ContainerTrackingTimeline tracking={containers[selectedContainerIdx]} compact />
             </div>
           )}

@@ -15,6 +15,8 @@ import {
   RESIDENT_PROGRAM_OPTIONS,
 } from '@/data/oppeinCatalog';
 import { ROLE_DASHBOARD_ROUTES } from '@/types/database.types';
+import { useBrowserRecord } from '@/components/useBrowserRecord';
+import StoreNavigation from '@/components/home/StoreNavigation';
 import HeroSection from '@/components/home/HeroSection';
 import OppeinStrategicSection from '@/components/home/OppeinStrategicSection';
 
@@ -29,17 +31,19 @@ function StorefrontContent() {
   const searchParams = useSearchParams();
 
   const [products, setProducts] = useState(OPPEIN_CATALOG_ITEMS);
-  const [isLive, setIsLive] = useState(false);
+  const isLive = isSupabaseLive();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSystem, setSelectedSystem] = useState('All');
 
-  const [affiliate, setAffiliate] = useState(null);
+  const savedAffiliate = useBrowserRecord('qihome_affiliate_sales');
+  const code = searchParams.get('aff')?.toUpperCase();
+  const affiliate = code ? { code, name: SALES_AGENTS[code] || `Đối tác (${code})` } : savedAffiliate;
   const [residentProgramId, setResidentProgramId] = useState('none');
   const [houseValue, setHouseValue] = useState(5000000000);
   const [cart, setCart] = useState([]);
   const [quantities, setQuantities] = useState({});
-  const [profile, setProfile] = useState(null);
+  const profile = useBrowserRecord();
 
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [loanForm, setLoanForm] = useState({ fullName: '', phone: '', income: '20-50', tenure: '3' });
@@ -50,37 +54,18 @@ function StorefrontContent() {
   const [activeGalleryIndex, setActiveGalleryIndex] = useState(0);
 
   useEffect(() => {
-    const stored = localStorage.getItem('qihome_user_profile');
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      setProfile(parsed);
-    }
+    if (code) localStorage.setItem('qihome_affiliate_sales', JSON.stringify({
+      code, name: SALES_AGENTS[code] || `Đối tác (${code})`,
+    }));
+  }, [code]);
 
-    const affCode = searchParams.get('aff');
-    if (affCode) {
-      const salesName = SALES_AGENTS[affCode.toUpperCase()] || `Đối tác (${affCode.toUpperCase()})`;
-      const affData = { code: affCode.toUpperCase(), name: salesName };
-      localStorage.setItem('qihome_affiliate_sales', JSON.stringify(affData));
-      setAffiliate(affData);
-    } else {
-      const savedAff = localStorage.getItem('qihome_affiliate_sales');
-      if (savedAff) setAffiliate(JSON.parse(savedAff));
-    }
-
-    loadOppeinCatalog();
-  }, [searchParams]);
-
-  const loadOppeinCatalog = async () => {
-    setIsLive(isSupabaseLive());
-    const merged = await dbFetchOppeinCatalog();
-    setProducts(merged);
-
-    const initialQuants = {};
-    merged.forEach((p) => {
-      initialQuants[p.sku] = 1;
+  useEffect(() => {
+    dbFetchOppeinCatalog().then(rows => {
+      const active = rows.filter(row => row.is_active !== false && row.isActive !== false);
+      setProducts(active);
+      setQuantities(Object.fromEntries(active.map(row => [row.sku, 1])));
     });
-    setQuantities(initialQuants);
-  };
+  }, []);
 
   const toggleCartItem = (product) => {
     if (!profile) {
@@ -117,7 +102,7 @@ function StorefrontContent() {
 
   const handleLogout = () => {
     localStorage.removeItem('qihome_user_profile');
-    setProfile(null);
+
     router.push('/login');
   };
 
@@ -208,84 +193,14 @@ function StorefrontContent() {
 
   return (
     <div className="flex-1 flex flex-col min-h-screen bg-[#faf8f5] text-slate-800">
-      {/* Navigation */}
-      <nav className="border-b border-[#ebdcb9] bg-white sticky top-0 z-30 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16 items-center">
-            <Link href="/" className="flex items-center space-x-3">
-              <span className="font-bold text-2xl tracking-wider text-[#c49a62] bg-[#c49a62]/10 border border-[#ebdcb9] px-3 py-1 rounded-xl">
-                Qi
-              </span>
-              <div>
-                <span className="font-bold text-base text-slate-900 tracking-tight block leading-none">
-                  QiHome.vn <span className="text-[#c49a62]">× OPPEIN</span>
-                </span>
-                <span className="text-[10px] font-medium text-slate-500">
-                  Nội thất May đo &amp; Chuỗi Cung ứng Số
-                </span>
-              </div>
-            </Link>
-
-            <div className="hidden lg:flex space-x-6 text-[13px] font-semibold items-center">
-              <Link href="#he-sinh-thai" className="text-slate-600 hover:text-[#c49a62] transition">
-                Dịch vụ &amp; Hợp tác
-              </Link>
-              <Link href="#oppein-partner" className="text-slate-600 hover:text-[#c49a62] transition">
-                Đối tác OPPEIN
-              </Link>
-              <Link href="#catalog" className="text-slate-600 hover:text-[#c49a62] transition">
-                Danh mục Sản phẩm
-              </Link>
-              <Link href="/ai-studio" className="text-slate-700 hover:text-[#c49a62] transition">
-                AI Studio
-              </Link>
-              <Link href="/dashboard/architect" className="text-slate-600 hover:text-[#c49a62] transition">
-                Cổng KTS
-              </Link>
-              <Link href="/dashboard/showroom" className="text-slate-600 hover:text-[#c49a62] transition">
-                Cổng Showroom
-              </Link>
-              <Link href="/dashboard/client" className="text-slate-600 hover:text-[#c49a62] transition">
-                Tra cứu Đơn hàng
-              </Link>
-              {profile && (
-                <Link href={dashboardHref} className="text-[#c49a62] font-bold hover:underline">
-                  Quản trị ({profile.role})
-                </Link>
-              )}
-            </div>
-
-            <div className="flex items-center space-x-3">
-              {profile ? (
-                <>
-                  <span className="text-xs text-slate-700 font-semibold bg-[#faf8f5] border border-[#ebdcb9] px-3 py-1.5 rounded-xl">
-                    {profile.name}
-                  </span>
-                  <button onClick={handleLogout} className="text-xs text-red-600 font-semibold hover:underline">
-                    Đăng xuất
-                  </button>
-                </>
-              ) : (
-                <Link
-                  href="/login"
-                  className="bg-[#14151b] hover:bg-slate-800 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition"
-                >
-                  Đăng nhập / Đối tác
-                </Link>
-              )}
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      {/* Hero Section (Chuẩn hóa Tone & Voice, không hiển thị Vinhomes 6%) */}
+      <StoreNavigation profile={profile} dashboardHref={dashboardHref} onLogout={handleLogout} />
       <HeroSection affiliate={affiliate} />
 
       {/* 3 Trụ cột Dịch vụ & Khối Đối tác Sản xuất Chiến lược OPPEIN */}
       <OppeinStrategicSection />
 
-      {/* Danh mục Sản phẩm OPPEIN & Giỏ hàng Dự toán BOQ */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 flex-1 grid grid-cols-1 lg:grid-cols-3 gap-10" id="catalog">
+      {/* Sản phẩm OPPEIN & Giỏ hàng Dự toán BOQ */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 flex-1 grid grid-cols-1 lg:grid-cols-3 gap-10" id="catalog" style={{ scrollMarginTop: 64 }}>
         <div className="lg:col-span-2 space-y-6">
           <div className="space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -709,7 +624,7 @@ function StorefrontContent() {
             <div className="font-bold text-slate-900">Dịch vụ &amp; Công cụ</div>
             <ul className="space-y-1.5">
               <li><Link href="/ai-studio" className="hover:text-[#c49a62]">AI Studio &amp; Bóc tách BOM/CAD</Link></li>
-              <li><Link href="#catalog" className="hover:text-[#c49a62]">Danh mục Sản phẩm OPPEIN</Link></li>
+              <li><Link href="#catalog" className="hover:text-[#c49a62]">Sản phẩm OPPEIN</Link></li>
               <li><Link href="/dashboard/client" className="hover:text-[#c49a62]">Cổng Tra cứu Hành trình Đơn hàng</Link></li>
             </ul>
           </div>
